@@ -1,6 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Peer, { DataConnection } from 'peerjs';
-import { FighterStats, MoveId, OpponentProfile, PlayerProgress } from '../types';
+import {
+  BeardStyle,
+  BodyBuild,
+  FighterAppearance,
+  FighterStats,
+  HairStyle,
+  MoveId,
+  OpponentProfile,
+  OutfitStyle,
+  PlayerProgress,
+} from '../types';
 
 export interface OnlineFighterPayload {
   name: string;
@@ -8,6 +18,7 @@ export interface OnlineFighterPayload {
   loadout: [MoveId, MoveId, MoveId, MoveId];
   skinTone: string;
   shirtColor: string;
+  appearance?: FighterAppearance;
 }
 
 export interface OnlineSession {
@@ -121,6 +132,18 @@ const BOT_ARCHETYPES: BotArchetype[] = [
 
 const BOT_SKIN_TONES = ['#f2c9a8', '#e0b08b', '#d19972', '#b97c54', '#8d5535', '#6b3e26'];
 const BOT_SHIRT_COLORS = ['#b91c1c', '#0f766e', '#7c2d12', '#4c1d95', '#1e3a8a', '#3f6212', '#334155', '#9f1239'];
+const BOT_HAIR_STYLES: HairStyle[] = ['shortFade', 'buzz', 'longShaggy', 'mohawk', 'bald'];
+const BOT_BEARD_STYLES: BeardStyle[] = ['none', 'stubble', 'goatee', 'fullBeard', 'heavyHulkBeard'];
+const BOT_OUTFITS: OutfitStyle[] = ['compressionTee', 'tankTop', 'sleevelessHoodie'];
+const BOT_HAIR_COLORS = ['#121010', '#2b1e16', '#5c4028', '#7a6c5d', '#3b2416'];
+const ARCHETYPE_BUILDS: BodyBuild[][] = [
+  ['tallLanky', 'lean'],       // Posting Top-Roll Sniper
+  ['stocky', 'athletic'],      // Deep Hook Grinder
+  ['hulk', 'stocky'],          // Flop-Wrist Presser
+  ['tallLanky', 'stocky'],     // King's Move Wall
+  ['athletic', 'lean'],        // Low-Hand Assassin
+  ['hulk', 'athletic'],        // Side-Pressure Flash
+];
 
 let lastBotTagIdx = -1;
 let lastBotArchetypeIdx = -1;
@@ -164,6 +187,18 @@ function createRankedBot(
   const scaleStat = (w: number) => Math.max(14, Math.round(baseKg * w));
   const skinTone = BOT_SKIN_TONES[Math.floor(Math.random() * BOT_SKIN_TONES.length)];
   const shirtColor = BOT_SHIRT_COLORS[Math.floor(Math.random() * BOT_SHIRT_COLORS.length)];
+  const buildPool = ARCHETYPE_BUILDS[archIdx] ?? ['athletic'];
+  const build = buildPool[Math.floor(Math.random() * buildPool.length)];
+  const appearance: FighterAppearance = {
+    build,
+    hairStyle: BOT_HAIR_STYLES[Math.floor(Math.random() * BOT_HAIR_STYLES.length)],
+    hairColor: BOT_HAIR_COLORS[Math.floor(Math.random() * BOT_HAIR_COLORS.length)],
+    beardStyle:
+      build === 'hulk'
+        ? 'heavyHulkBeard'
+        : BOT_BEARD_STYLES[Math.floor(Math.random() * BOT_BEARD_STYLES.length)],
+    outfit: BOT_OUTFITS[Math.floor(Math.random() * BOT_OUTFITS.length)],
+  };
 
   return {
     id: `online-bot-${Date.now()}-${archIdx}`,
@@ -182,6 +217,7 @@ function createRankedBot(
     aiCounterSkill: Math.min(0.95, arch.aiCounterSkill + (division.tier - 1) * 0.05),
     skinTone,
     shirtColor,
+    appearance,
     stats: {
       pronation: scaleStat(arch.weights.pronation),
       cupping: scaleStat(arch.weights.cupping),
@@ -217,6 +253,7 @@ export const OnlineLobbyScreen: React.FC<OnlineLobbyScreenProps> = ({
     loadout: progress.loadout,
     skinTone: progress.fighter.skinTone,
     shirtColor: progress.fighter.shirtColor,
+    appearance: progress.fighter.appearance,
   };
 
   useEffect(() => {

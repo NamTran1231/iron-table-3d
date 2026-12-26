@@ -251,6 +251,9 @@ export const GymScreen: React.FC<GymScreenProps> = ({
             isDrilling={!!activeStation}
             liftPhase={cursorPos / 100}
             repPulse={repsDone}
+            skinTone={progress.fighter.skinTone}
+            shirtColor={progress.fighter.shirtColor}
+            appearance={progress.fighter.appearance}
           />
           <div
             style={{

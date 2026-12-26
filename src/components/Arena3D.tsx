@@ -29,11 +29,13 @@ import {
   createChalkLeatherTextures,
 } from './three/pbrTextures';
 import {
+  BUILD_PROFILES,
   createArenaBackdropBanner,
   createProFighterBody,
   createProForearm,
   createProUpperArm,
   createSoftChalkTexture,
+  resolveAppearance,
 } from './three/proModels';
 
 interface Arena3DProps {
@@ -337,15 +339,26 @@ export const Arena3D: React.FC<Arena3DProps> = ({
     const p1ShirtMat = createFabricMaterial(initial.p1.shirtColor);
     const p2ShirtMat = createFabricMaterial(initial.p2.shirtColor);
 
-    // === REMODELED LOFTED 3D ATHLETE OPPONENT (Zero Ball Shoulders / Pasted Ovals!) ===
-    const opponentHuman = createProFighterBody(p2SkinMat, p2ShirtMat);
-    opponentHuman.root.position.set(0.05, 1.02, -1.2);
+    // === PARAMETRIC PRO ARM WRESTLER BUILDS (Tall Devon Lever, Georgian Hulk, Lean Speedster...) ===
+    const p1App = resolveAppearance(initial.p1.appearance);
+    const p2App = resolveAppearance(initial.p2.appearance);
+    const p1Profile = BUILD_PROFILES[p1App.build];
+    const p2Profile = BUILD_PROFILES[p2App.build];
+    const p1HasSleeve = p1App.outfit === 'compressionTee';
+    const p2HasSleeve = p2App.outfit === 'compressionTee';
+
+    const opponentHuman = createProFighterBody(p2SkinMat, p2ShirtMat, p2App);
+    opponentHuman.root.position.set(0.05, 1.02 + p2Profile.yOffset, -1.2);
     scene.add(opponentHuman.root);
 
-    // Opponent's world-space left peg-holding arm (lofted upper arm + forearm + 25-bone left hand)
-    const oppLeftUpperArm = createProUpperArm(p2SkinMat, p2ShirtMat);
-    const oppLeftForearm = createProForearm(p2SkinMat);
-    const oppLeftHand = createRealisticHand(p2SkinMat, 'left', 1.2);
+    // Opponent's world-space left peg-holding arm (scaled to opponent's armBulk & handScale!)
+    const oppLeftUpperArm = createProUpperArm(
+      p2SkinMat,
+      p2HasSleeve ? p2ShirtMat : undefined,
+      p2Profile.armBulk
+    );
+    const oppLeftForearm = createProForearm(p2SkinMat, p2Profile.armBulk);
+    const oppLeftHand = createRealisticHand(p2SkinMat, 'left', 1.2 * p2Profile.handScale);
     scene.add(oppLeftUpperArm, oppLeftForearm, oppLeftHand.group);
 
     // Optional Custom Rigged .glb Fighter (only mounts when the user uploads a custom .glb in Fight Card)
@@ -364,25 +377,30 @@ export const Arena3D: React.FC<Arena3DProps> = ({
       });
     }
 
-    // === SEAMLESS LOFTED PULLING ARMS (WITH 25-BONE WEBXR HANDS) ===
+    // === SEAMLESS LOFTED PULLING ARMS (WITH BUILD-SCALED MUSCLE BULK & 25-BONE HANDS) ===
     const buildPullingArm = (
       skinMat: THREE.MeshPhysicalMaterial,
-      shirtMat: THREE.MeshStandardMaterial,
-      bandColor: number
+      sleeveMat: THREE.MeshStandardMaterial | undefined,
+      bandColor: number,
+      armBulk: number,
+      handScale: number
     ) => {
       const root = new THREE.Group();
-      const upperArm = createProUpperArm(skinMat, shirtMat);
+      const upperArm = createProUpperArm(skinMat, sleeveMat, armBulk);
       root.add(upperArm);
 
-      const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.094, 14, 14), skinMat);
+      const elbow = new THREE.Mesh(
+        new THREE.SphereGeometry(0.094 * armBulk, 14, 14),
+        skinMat
+      );
       elbow.castShadow = true;
       root.add(elbow);
 
-      const forearm = createProForearm(skinMat);
+      const forearm = createProForearm(skinMat, armBulk);
       root.add(forearm);
 
       const wristband = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.072, 0.078, 0.095, 18),
+        new THREE.CylinderGeometry(0.072 * armBulk, 0.078 * armBulk, 0.095, 18),
         new THREE.MeshStandardMaterial({
           color: bandColor,
           emissive: bandColor,
@@ -392,19 +410,31 @@ export const Arena3D: React.FC<Arena3DProps> = ({
       );
       root.add(wristband);
 
-      const handRig = createRealisticHand(skinMat, 'right', 1.05);
+      const handRig = createRealisticHand(skinMat, 'right', 1.05 * handScale);
       root.add(handRig.group);
 
       scene.add(root);
       return { root, upperArm, elbow, forearm, wristband, handRig };
     };
 
-    const p1Arm = buildPullingArm(p1SkinMat, p1ShirtMat, 0x0077ff);
-    const p2Arm = buildPullingArm(p2SkinMat, p2ShirtMat, 0xff2200);
+    const p1Arm = buildPullingArm(
+      p1SkinMat,
+      p1HasSleeve ? p1ShirtMat : undefined,
+      0x0077ff,
+      p1Profile.armBulk,
+      p1Profile.handScale
+    );
+    const p2Arm = buildPullingArm(
+      p2SkinMat,
+      p2HasSleeve ? p2ShirtMat : undefined,
+      0xff2200,
+      p2Profile.armBulk,
+      p2Profile.handScale
+    );
 
     // Player 1 Left POV Peg-Holding Arm
-    const p1LeftForearm = createProForearm(p1SkinMat);
-    const p1LeftHand = createRealisticHand(p1SkinMat, 'left', 1.2);
+    const p1LeftForearm = createProForearm(p1SkinMat, p1Profile.armBulk);
+    const p1LeftHand = createRealisticHand(p1SkinMat, 'left', 1.2 * p1Profile.handScale);
     scene.add(p1LeftForearm, p1LeftHand.group);
 
     // Referee's Strap (wraps around interlocked hands when active)
@@ -604,23 +634,47 @@ export const Arena3D: React.FC<Arena3DProps> = ({
       const breathWave = Math.sin(clockTime * breathFreq);
 
       opponentHuman.chestMesh.scale.set(
-        1.22 + breathWave * breathAmp * 1.1,
+        1.0 + breathWave * breathAmp * 1.1,
         1.0 + breathWave * breathAmp * 0.5,
-        0.7 + breathWave * breathAmp * 1.6
+        1.0 + breathWave * breathAmp * 1.4
       );
 
+      const p2Losing = Math.max(0, smoothAngle); // > 0 when P1 is pushing P2 toward pin
+      const p2Winning = Math.max(0, -smoothAngle);
       const p2Effort =
         st.p2.surgeActive > 0
           ? 1.0
+          : st.phase === 'setup'
+          ? 0.45
           : st.p2.pulling
-          ? 0.55 + p2Fatigue * 0.35
+          ? Math.min(1, 0.45 + p2Fatigue * 0.35 + p2Losing * 0.35)
           : 0.1;
 
-      // Brow furrow intensifies during Surges & heavy pulling
-      opponentHuman.leftBrow.rotation.z = 0.12 + p2Effort * 0.24;
-      opponentHuman.rightBrow.rotation.z = -0.12 - p2Effort * 0.24;
-      opponentHuman.leftBrow.position.y = 0.058 - p2Effort * 0.008;
-      opponentHuman.rightBrow.position.y = 0.058 - p2Effort * 0.008;
+      // Dynamic Facial Expressions: Setup glare -> High-strain grimace & gritted teeth -> Winning smirk!
+      opponentHuman.leftBrow.rotation.z = 0.12 + p2Effort * 0.28 - p2Winning * 0.12;
+      opponentHuman.rightBrow.rotation.z = -0.12 - p2Effort * 0.28 + p2Winning * 0.06;
+      opponentHuman.leftBrow.position.y = 0.056 - p2Effort * 0.011;
+      opponentHuman.rightBrow.position.y = 0.056 - p2Effort * 0.011;
+
+      // Eyelid squint under strain / glare
+      const squint = -0.22 + p2Effort * 0.26;
+      opponentHuman.leftLid.rotation.x = squint;
+      opponentHuman.rightLid.rotation.x = squint;
+
+      // Gritted-teeth grimace when surging, gassed, or losing!
+      const gritAmount =
+        st.p2.surgeActive > 0
+          ? 1.0
+          : st.phase === 'pulling'
+          ? Math.max(0, (p2Effort - 0.48) * 1.8)
+          : 0;
+      opponentHuman.teethMesh.scale.y = 0.01 + gritAmount * 0.95;
+      opponentHuman.mouthGroup.scale.set(
+        1.0 + gritAmount * 0.22,
+        1.0 + gritAmount * 0.35,
+        1.0
+      );
+      opponentHuman.mouthGroup.rotation.z = p2Winning * 0.12 - p2Losing * 0.06;
 
       opponentHuman.torsoGroup.position.set(
         handCenter.x * 0.36 - s2ShOff * 0.28 + tremorX * 0.4,
@@ -634,10 +688,10 @@ export const Arena3D: React.FC<Arena3DProps> = ({
       );
 
       // Opponent head tracks interlocked hands + tilts into grit during Surges / drops on Pin
-      opponentHuman.headGroup.rotation.y = handCenter.x * 0.25;
+      opponentHuman.headGroup.rotation.y = handCenter.x * 0.25 + tremorX * 2.5;
       opponentHuman.headGroup.rotation.x =
-        0.12 - s2EDrop * 0.25 - oppRecoil * 0.5 + p2Effort * 0.08;
-      opponentHuman.headGroup.rotation.z = -angleRad * 0.12;
+        0.12 - s2EDrop * 0.25 - oppRecoil * 0.5 + p2Effort * 0.09;
+      opponentHuman.headGroup.rotation.z = -angleRad * 0.12 + (st.phase === 'setup' ? 0.08 : 0);
 
       opponentHuman.root.updateMatrixWorld(true);
       const p2ShoulderPos = new THREE.Vector3();
@@ -673,7 +727,8 @@ export const Arena3D: React.FC<Arena3DProps> = ({
       // sweep = +1.22 (LEFT pin) => claspUp points LEFT (-sin(sweep) < 0) ALONG the forearms!
       const claspUp = new THREE.Vector3(-Math.sin(sweep), Math.cos(sweep), 0);
       const claspAxisX = new THREE.Vector3(Math.cos(sweep), Math.sin(sweep), 0);
-      const palmGap = 0.052;
+      const avgHandScale = (p1Profile.handScale + p2Profile.handScale) * 0.5;
+      const palmGap = 0.052 * avgHandScale;
 
       const p2ClaspWrist = handCenter
         .clone()

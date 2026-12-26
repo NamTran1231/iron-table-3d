@@ -24,6 +24,19 @@ export type FighterArchetype =
   | 'presser'
   | 'allRounder';
 
+export type BodyBuild = 'lean' | 'tallLanky' | 'athletic' | 'stocky' | 'hulk';
+export type HairStyle = 'shortFade' | 'buzz' | 'longShaggy' | 'mohawk' | 'bald';
+export type BeardStyle = 'none' | 'stubble' | 'goatee' | 'fullBeard' | 'heavyHulkBeard';
+export type OutfitStyle = 'compressionTee' | 'tankTop' | 'sleevelessHoodie';
+
+export interface FighterAppearance {
+  build: BodyBuild;
+  hairStyle: HairStyle;
+  hairColor: string;
+  beardStyle: BeardStyle;
+  outfit: OutfitStyle;
+}
+
 export interface FighterIdentity {
   name: string;
   nickname: string;
@@ -33,6 +46,7 @@ export interface FighterIdentity {
   skinTone: string;
   shirtColor: string;
   wristbandColor: string;
+  appearance?: FighterAppearance;
   created: boolean;
 }
 
@@ -100,6 +114,7 @@ export interface OpponentProfile {
   aiCounterSkill: number;
   skinTone: string;
   shirtColor: string;
+  appearance?: FighterAppearance;
 }
 
 export interface GymStation {
@@ -167,6 +182,7 @@ export interface FighterLiveState {
   skinTone: string;
   shirtColor: string;
   wristbandColor?: string;
+  appearance?: FighterAppearance;
 }
 
 export interface MatchTelemetry {

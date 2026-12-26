@@ -55,6 +55,7 @@ export const FULL_ROSTER: OpponentProfile[] = [
     aiCounterSkill: 0.25,
     skinTone: '#d49a73',
     shirtColor: '#991b1b',
+    appearance: { build: 'stocky', hairStyle: 'buzz', hairColor: '#231c18', beardStyle: 'stubble', outfit: 'tankTop' },
   },
   {
     id: 'dockworker',
@@ -74,6 +75,7 @@ export const FULL_ROSTER: OpponentProfile[] = [
     aiCounterSkill: 0.35,
     skinTone: '#e5b89b',
     shirtColor: '#374151',
+    appearance: { build: 'athletic', hairStyle: 'shortFade', hairColor: '#6b4f32', beardStyle: 'goatee', outfit: 'compressionTee' },
   },
   {
     id: 'iron-hook',
@@ -93,6 +95,7 @@ export const FULL_ROSTER: OpponentProfile[] = [
     aiCounterSkill: 0.44,
     skinTone: '#e6b89c',
     shirtColor: '#1e3a8a',
+    appearance: { build: 'stocky', hairStyle: 'bald', hairColor: '#2a221d', beardStyle: 'fullBeard', outfit: 'compressionTee' },
   },
   {
     id: 'club-champ',
@@ -113,6 +116,7 @@ export const FULL_ROSTER: OpponentProfile[] = [
     aiCounterSkill: 0.52,
     skinTone: '#c6895e',
     shirtColor: '#7f1d1d',
+    appearance: { build: 'stocky', hairStyle: 'mohawk', hairColor: '#121010', beardStyle: 'goatee', outfit: 'tankTop' },
   },
 
   // === TIER 2: PRO SUPERMATCH LEAGUE ===
@@ -134,6 +138,7 @@ export const FULL_ROSTER: OpponentProfile[] = [
     aiCounterSkill: 0.62,
     skinTone: '#e0ac84',
     shirtColor: '#14532d',
+    appearance: { build: 'tallLanky', hairStyle: 'longShaggy', hairColor: '#5c4632', beardStyle: 'fullBeard', outfit: 'sleevelessHoodie' },
   },
   {
     id: 'samurai',
@@ -153,6 +158,7 @@ export const FULL_ROSTER: OpponentProfile[] = [
     aiCounterSkill: 0.68,
     skinTone: '#e3ba97',
     shirtColor: '#111827',
+    appearance: { build: 'lean', hairStyle: 'shortFade', hairColor: '#101014', beardStyle: 'none', outfit: 'compressionTee' },
   },
   {
     id: 'ghost',
@@ -172,6 +178,7 @@ export const FULL_ROSTER: OpponentProfile[] = [
     aiCounterSkill: 0.72,
     skinTone: '#c68c65',
     shirtColor: '#581c87',
+    appearance: { build: 'stocky', hairStyle: 'bald', hairColor: '#7a726a', beardStyle: 'fullBeard', outfit: 'tankTop' },
   },
   {
     id: 'pro-champ',
@@ -192,6 +199,7 @@ export const FULL_ROSTER: OpponentProfile[] = [
     aiCounterSkill: 0.76,
     skinTone: '#d4a37d',
     shirtColor: '#0f766e',
+    appearance: { build: 'lean', hairStyle: 'shortFade', hairColor: '#141212', beardStyle: 'stubble', outfit: 'compressionTee' },
   },
 
   // === TIER 3: IRON TABLE WORLD PPV ===
@@ -213,6 +221,7 @@ export const FULL_ROSTER: OpponentProfile[] = [
     aiCounterSkill: 0.78,
     skinTone: '#dba986',
     shirtColor: '#7c2d12',
+    appearance: { build: 'stocky', hairStyle: 'shortFade', hairColor: '#5c4b3c', beardStyle: 'stubble', outfit: 'compressionTee' },
   },
   {
     id: 'gladiator',
@@ -232,6 +241,7 @@ export const FULL_ROSTER: OpponentProfile[] = [
     aiCounterSkill: 0.84,
     skinTone: '#d9a47e',
     shirtColor: '#1d4ed8',
+    appearance: { build: 'athletic', hairStyle: 'shortFade', hairColor: '#1f1814', beardStyle: 'fullBeard', outfit: 'compressionTee' },
   },
   {
     id: 'cyborg',
@@ -251,6 +261,7 @@ export const FULL_ROSTER: OpponentProfile[] = [
     aiCounterSkill: 0.86,
     skinTone: '#e0b79a',
     shirtColor: '#312e81',
+    appearance: { build: 'hulk', hairStyle: 'buzz', hairColor: '#3d332a', beardStyle: 'stubble', outfit: 'tankTop' },
   },
   {
     id: 'titan',
@@ -271,6 +282,7 @@ export const FULL_ROSTER: OpponentProfile[] = [
     aiCounterSkill: 0.92,
     skinTone: '#cfa07e',
     shirtColor: '#18181b',
+    appearance: { build: 'hulk', hairStyle: 'shortFade', hairColor: '#121010', beardStyle: 'heavyHulkBeard', outfit: 'compressionTee' },
   },
 ];
 

@@ -50,6 +50,13 @@ const DEFAULT_PROGRESS: PlayerProgress = {
     skinTone: '#d9a47e',
     shirtColor: '#1d4ed8',
     wristbandColor: '#0077ff',
+    appearance: {
+      build: 'athletic',
+      hairStyle: 'shortFade',
+      hairColor: '#1a1614',
+      beardStyle: 'stubble',
+      outfit: 'compressionTee',
+    },
     created: false,
   },
   stats: {

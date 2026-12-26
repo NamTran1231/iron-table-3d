@@ -108,6 +108,7 @@ export const MatchScreen: React.FC<MatchScreenProps> = ({
     p1SkinTone: progress.fighter.skinTone,
     p1ShirtColor: progress.fighter.shirtColor,
     p1WristbandColor: progress.fighter.wristbandColor,
+    p1Appearance: progress.fighter.appearance,
     opponent,
     p2Stats:
       mode === 'online' && onlineSession
@@ -119,12 +120,17 @@ export const MatchScreen: React.FC<MatchScreenProps> = ({
       mode === 'online' && onlineSession
         ? onlineSession.remoteFighter.loadout
         : undefined,
+    p2Appearance:
+      mode === 'online' && onlineSession
+        ? onlineSession.remoteFighter.appearance
+        : undefined,
   });
 
   if (mode === 'online' && onlineSession) {
     initialState.p2.name = onlineSession.remoteFighter.name;
     initialState.p2.skinTone = onlineSession.remoteFighter.skinTone;
     initialState.p2.shirtColor = onlineSession.remoteFighter.shirtColor;
+    initialState.p2.appearance = onlineSession.remoteFighter.appearance;
   }
 
   const matchRef = useRef<MatchLiveState>(initialState);

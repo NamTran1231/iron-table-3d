@@ -1,10 +1,15 @@
 import React, { useState } from 'react';
 import {
+  BeardStyle,
+  BodyBuild,
   FighterArchetype,
   FighterIdentity,
+  HairStyle,
+  OutfitStyle,
   PlayerProgress,
   WeightClass,
 } from '../types';
+import { BUILD_PROFILES, DEFAULT_APPEARANCE } from './three/proModels';
 
 interface FighterCreatorScreenProps {
   progress: PlayerProgress;
@@ -24,6 +29,27 @@ const ARCHETYPES: { id: FighterArchetype; label: string; desc: string }[] = [
   { id: 'presser', label: 'FLOP-WRIST PRESSER', desc: 'Starts with 2★ Flop-Wrist Press + high Press & Side Power' },
   { id: 'allRounder', label: 'ADAPTIVE ALL-ROUNDER', desc: 'Balanced across all 6 vectors + 2★ Low-Hand Top Roll' },
 ];
+const BODY_BUILDS: BodyBuild[] = ['lean', 'tallLanky', 'athletic', 'stocky', 'hulk'];
+const HAIR_STYLES: { id: HairStyle; label: string }[] = [
+  { id: 'shortFade', label: 'FADE' },
+  { id: 'buzz', label: 'BUZZ' },
+  { id: 'longShaggy', label: 'SHAGGY' },
+  { id: 'mohawk', label: 'MOHAWK' },
+  { id: 'bald', label: 'BALD' },
+];
+const BEARD_STYLES: { id: BeardStyle; label: string }[] = [
+  { id: 'none', label: 'CLEAN' },
+  { id: 'stubble', label: 'STUBBLE' },
+  { id: 'goatee', label: 'GOATEE' },
+  { id: 'fullBeard', label: 'FULL BEARD' },
+  { id: 'heavyHulkBeard', label: 'HULK BEARD' },
+];
+const OUTFIT_STYLES: { id: OutfitStyle; label: string }[] = [
+  { id: 'compressionTee', label: 'COMPRESSION TEE' },
+  { id: 'tankTop', label: 'PRO TANK TOP' },
+  { id: 'sleevelessHoodie', label: 'SLEEVELESS HOODIE' },
+];
+const HAIR_COLORS = ['#121010', '#3b2618', '#6b4c32', '#9c8a78', '#b88644'];
 const SKIN_TONES = ['#f0c8a8', '#d9a47e', '#c6895e', '#9c623e', '#6b4028'];
 const SHIRT_COLORS = ['#1d4ed8', '#b91c1c', '#15803d', '#18181b', '#6d28d9', '#c2410c'];
 
@@ -31,7 +57,13 @@ export const FighterCreatorScreen: React.FC<FighterCreatorScreenProps> = ({
   progress,
   onSaveFighter,
 }) => {
-  const [form, setForm] = useState<FighterIdentity>({ ...progress.fighter });
+  const [form, setForm] = useState<FighterIdentity>({
+    ...progress.fighter,
+    appearance: { ...DEFAULT_APPEARANCE, ...(progress.fighter.appearance ?? {}) },
+  });
+  const app = form.appearance ?? DEFAULT_APPEARANCE;
+  const updateApp = (patch: Partial<typeof DEFAULT_APPEARANCE>) =>
+    setForm({ ...form, appearance: { ...app, ...patch } });
 
   const handleSave = () => {
     onSaveFighter({ ...form, created: true }, !progress.fighter.created);
@@ -183,6 +215,144 @@ export const FighterCreatorScreen: React.FC<FighterCreatorScreenProps> = ({
         </div>
 
         <div style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 20 }}>
+          <div>
+            <div className="pane-kicker" style={{ marginBottom: 8 }}>
+              BODY BUILD &amp; LEVER PROFILE (LIVE 3D &amp; ONLINE PVP)
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8 }}>
+              {BODY_BUILDS.map((bId) => {
+                const prof = BUILD_PROFILES[bId];
+                const active = app.build === bId;
+                return (
+                  <button
+                    key={bId}
+                    type="button"
+                    onClick={() => updateApp({ build: bId })}
+                    style={{
+                      padding: '10px 12px',
+                      textAlign: 'left',
+                      background: active ? '#1f2535' : '#11141c',
+                      border: `2px solid ${active ? '#ffd400' : 'var(--line-dim)'}`,
+                    }}
+                  >
+                    <div style={{ fontFamily: 'var(--font-display)', fontSize: 17 }}>
+                      {prof.label}
+                    </div>
+                    <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: '#c4cbd6' }}>
+                      {prof.traitDesc}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div>
+              <div className="pane-kicker" style={{ marginBottom: 6 }}>
+                HAIR STYLE
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {HAIR_STYLES.map((hs) => (
+                  <button
+                    key={hs.id}
+                    type="button"
+                    onClick={() => updateApp({ hairStyle: hs.id })}
+                    style={{
+                      padding: '6px 10px',
+                      fontFamily: 'var(--font-mono)',
+                      fontSize: 12,
+                      background: app.hairStyle === hs.id ? '#ffd400' : '#11141c',
+                      color: app.hairStyle === hs.id ? '#090b10' : '#e5e7eb',
+                      border: '1px solid var(--line-hard)',
+                      fontWeight: 700,
+                    }}
+                  >
+                    {hs.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div className="pane-kicker" style={{ marginBottom: 6 }}>
+                BEARD STYLE
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {BEARD_STYLES.map((bs) => (
+                  <button
+                    key={bs.id}
+                    type="button"
+                    onClick={() => updateApp({ beardStyle: bs.id })}
+                    style={{
+                      padding: '6px 10px',
+                      fontFamily: 'var(--font-mono)',
+                      fontSize: 12,
+                      background: app.beardStyle === bs.id ? '#ffd400' : '#11141c',
+                      color: app.beardStyle === bs.id ? '#090b10' : '#e5e7eb',
+                      border: '1px solid var(--line-hard)',
+                      fontWeight: 700,
+                    }}
+                  >
+                    {bs.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div>
+              <div className="pane-kicker" style={{ marginBottom: 6 }}>
+                OUTFIT STYLE
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {OUTFIT_STYLES.map((os) => (
+                  <button
+                    key={os.id}
+                    type="button"
+                    onClick={() => updateApp({ outfit: os.id })}
+                    style={{
+                      padding: '6px 10px',
+                      fontFamily: 'var(--font-mono)',
+                      fontSize: 12,
+                      background: app.outfit === os.id ? '#ffd400' : '#11141c',
+                      color: app.outfit === os.id ? '#090b10' : '#e5e7eb',
+                      border: '1px solid var(--line-hard)',
+                      fontWeight: 700,
+                    }}
+                  >
+                    {os.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div className="pane-kicker" style={{ marginBottom: 6 }}>
+                HAIR &amp; BEARD COLOR
+              </div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                {HAIR_COLORS.map((hex) => (
+                  <button
+                    key={hex}
+                    type="button"
+                    onClick={() => updateApp({ hairColor: hex })}
+                    style={{
+                      width: 34,
+                      height: 34,
+                      background: hex,
+                      border:
+                        app.hairColor === hex
+                          ? '3px solid #ffd400'
+                          : '2px solid var(--line-hard)',
+                    }}
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
+
           <div>
             <div className="pane-kicker" style={{ marginBottom: 8 }}>
               SKIN TONE (LIVE 3D POV ARM)

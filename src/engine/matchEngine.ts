@@ -1,6 +1,7 @@
 import { MOVES } from '../data/moves';
 import { soundEngine } from './soundEngine';
 import {
+  FighterAppearance,
   FighterLiveState,
   FighterStats,
   MatchLiveState,
@@ -48,9 +49,11 @@ export function createInitialMatchState(params: {
   p1SkinTone?: string;
   p1ShirtColor?: string;
   p1WristbandColor?: string;
+  p1Appearance?: FighterAppearance;
   opponent?: OpponentProfile;
   p2Stats?: FighterStats;
   p2Loadout?: [MoveId, MoveId, MoveId, MoveId];
+  p2Appearance?: FighterAppearance;
 }): MatchLiveState {
   const isAiOpp = (params.mode === 'career' || params.mode === 'tournament') && !!params.opponent;
   const p2Name =
@@ -128,6 +131,7 @@ export function createInitialMatchState(params: {
       skinTone: params.p1SkinTone ?? '#d9a47e',
       shirtColor: params.p1ShirtColor ?? '#1d4ed8',
       wristbandColor: params.p1WristbandColor ?? '#0077ff',
+      appearance: params.p1Appearance,
     },
     p2: {
       name: p2Name,
@@ -145,6 +149,7 @@ export function createInitialMatchState(params: {
       roundsWon: 0,
       skinTone: params.opponent?.skinTone ?? '#c88e68',
       shirtColor: params.opponent?.shirtColor ?? '#991b1b',
+      appearance: params.opponent?.appearance ?? params.p2Appearance,
     },
   };
 }
@@ -300,13 +305,16 @@ export function stepMatchPhysics(
       const masteryLvl = f.moveMastery?.[f.activeMove]?.level ?? 1;
       const masteryEff = 1 - (masteryLvl - 1) * 0.05; // up to -20% stamina drain at 5★!
       const surgeDrain = f.surgeActive > 0 ? 1.55 : 1.0;
-      const drainRate = 7.8 * move.staminaDrain * surgeDrain * masteryEff;
+      const buildStamMult = f.appearance?.build === 'lean' ? 0.94 : 1.0;
+      const drainRate = 7.8 * move.staminaDrain * surgeDrain * masteryEff * buildStamMult;
       f.stamina = Math.max(0, f.stamina - drainRate * clampedDt);
 
       // Elbow foul accumulation (especially high on King's Move or Surges while defending)
+      const buildFoulMult = f.appearance?.build === 'stocky' ? 0.9 : 1.0;
       const foulBuild =
         (f.surgeActive > 0 ? 14 : 3.2) *
         move.foulRisk *
+        buildFoulMult *
         (isDefender ? 1.45 : 0.75);
       f.foulMeter = Math.min(100, f.foulMeter + foulBuild * clampedDt);
     } else {

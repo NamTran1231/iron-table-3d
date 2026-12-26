@@ -9,10 +9,13 @@ import {
   setHandGrip,
 } from './three/humanRig';
 import { solveTwoBoneIK, SpringValue } from './three/kinematics';
+import { FighterAppearance } from '../types';
 import {
+  BUILD_PROFILES,
   createProFighterBody,
   createProForearm,
   createProUpperArm,
+  resolveAppearance,
 } from './three/proModels';
 
 interface GymScene3DProps {
@@ -21,6 +24,9 @@ interface GymScene3DProps {
   /** 0..1 normalized lift progress driven by rep timing / cursor */
   liftPhase: number;
   repPulse: number;
+  skinTone?: string;
+  shirtColor?: string;
+  appearance?: FighterAppearance;
 }
 
 export const GymScene3D: React.FC<GymScene3DProps> = ({
@@ -28,10 +34,14 @@ export const GymScene3D: React.FC<GymScene3DProps> = ({
   isDrilling,
   liftPhase,
   repPulse,
+  skinTone = '#d9a47e',
+  shirtColor = '#1d4ed8',
+  appearance,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const propsRef = useRef({ stationId, isDrilling, liftPhase, repPulse });
   propsRef.current = { stationId, isDrilling, liftPhase, repPulse };
+  const appearanceKey = JSON.stringify({ skinTone, shirtColor, appearance });
 
   useEffect(() => {
     const container = mountRef.current;
@@ -108,24 +118,34 @@ export const GymScene3D: React.FC<GymScene3DProps> = ({
       color: 0x1f2937,
       roughness: 0.75,
     });
-    const skinMat = createSkinMaterial('#d9a47e');
-    const shirtMat = createFabricMaterial('#1d4ed8');
+    const skinMat = createSkinMaterial(skinTone);
+    const shirtMat = createFabricMaterial(shirtColor);
+    const resolvedApp = resolveAppearance(appearance);
+    const buildProf = BUILD_PROFILES[resolvedApp.build];
+    const hasSleeve = resolvedApp.outfit === 'compressionTee';
 
-    // === REMODELED GROUNDED ATHLETE LIFTER (Zero Floating Blue Shoulder Ball!) ===
+    // === PARAMETRIC GROUNDED ATHLETE LIFTER (Shows your custom Arm Wrestler physique!) ===
     const lifterGroup = new THREE.Group();
-    const athleteBody = createProFighterBody(skinMat, shirtMat);
-    athleteBody.root.position.set(1.06, 0.96, 0.25);
+    const athleteBody = createProFighterBody(skinMat, shirtMat, resolvedApp);
+    athleteBody.root.position.set(1.06, 0.96 + buildProf.yOffset, 0.25);
     athleteBody.root.rotation.y = -Math.PI / 2;
     lifterGroup.add(athleteBody.root);
 
-    const upperArm = createProUpperArm(skinMat, shirtMat);
-    const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.092, 14, 14), skinMat);
-    const forearm = createProForearm(skinMat);
-    const hand = createRealisticHand(skinMat, 'right', 1.15);
+    const upperArm = createProUpperArm(
+      skinMat,
+      hasSleeve ? shirtMat : undefined,
+      buildProf.armBulk
+    );
+    const elbow = new THREE.Mesh(
+      new THREE.SphereGeometry(0.092 * buildProf.armBulk, 14, 14),
+      skinMat
+    );
+    const forearm = createProForearm(skinMat, buildProf.armBulk);
+    const hand = createRealisticHand(skinMat, 'right', 1.12 * buildProf.handScale);
     lifterGroup.add(upperArm, elbow, forearm, hand.group);
     scene.add(lifterGroup);
 
-    // === MACHINE 1: PRONATION BELT + LOADING PIN ===
+    // === MACHINE 1: PRONATION BELT + LOADING PIN (with Thumb-Loop Cuff) ===
     const pronationGroup = new THREE.Group();
     const pinShaft = new THREE.Mesh(
       new THREE.CylinderGeometry(0.025, 0.025, 0.5, 12),
@@ -143,11 +163,18 @@ export const GymScene3D: React.FC<GymScene3DProps> = ({
       pronationGroup.add(plate);
     });
     const beltStrap = new THREE.Mesh(
-      new THREE.BoxGeometry(0.045, 0.58, 0.014),
+      new THREE.BoxGeometry(0.042, 0.44, 0.012),
       strapMat
     );
-    beltStrap.position.y = 0.72;
+    beltStrap.position.y = 0.67;
     pronationGroup.add(beltStrap);
+    const beltLoop = new THREE.Mesh(
+      new THREE.TorusGeometry(0.062 * buildProf.handScale, 0.014, 10, 22),
+      strapMat
+    );
+    beltLoop.position.y = 0.95;
+    beltLoop.rotation.y = Math.PI / 2;
+    pronationGroup.add(beltLoop);
     scene.add(pronationGroup);
 
     // === MACHINE 2: CABLE PULLEY TOWER (Multispinner / Table Drag / Side Pull) ===
@@ -319,8 +346,18 @@ export const GymScene3D: React.FC<GymScene3DProps> = ({
 
       const motion = Math.max(0, Math.min(1.15, liftSpring.step(targetLift, dt)));
       const swayAngle = pendulumSpring.step(0, dt) * 0.18;
-      // Clamped grip curl so fingertips rest on the outer surface of the handle/barbell (zero noclip!)
-      setHandGrip(hand, gripSpring.step(0.76 + motion * 0.18, dt));
+      // Tight closed fist on Pronation Belt & Knuckle Riser; ergonomic wrap on cable handles
+      const targetGrip =
+        stId === 'pronation-belt' || stId === 'knuckle-riser'
+          ? 0.96 + motion * 0.06
+          : 0.78 + motion * 0.16;
+      setHandGrip(hand, gripSpring.step(targetGrip, dt));
+
+      // Subtle heavy-iron torso lean & grit on concentric lifts
+      athleteBody.torsoGroup.rotation.x = -0.04 + motion * 0.09;
+      athleteBody.leftBrow.rotation.z = 0.12 + motion * 0.22;
+      athleteBody.rightBrow.rotation.z = -0.12 - motion * 0.22;
+      athleteBody.teethMesh.scale.y = Math.max(0.01, (motion - 0.55) * 1.4);
 
       // Toggle visible machine
       pronationGroup.visible = stId === 'pronation-belt';
@@ -335,21 +372,21 @@ export const GymScene3D: React.FC<GymScene3DProps> = ({
       athleteBody.root.updateMatrixWorld(true);
       const shPos = new THREE.Vector3();
       athleteBody.rightShoulderSocket.getWorldPosition(shPos);
-      let poleHint = new THREE.Vector3(0.42, 0.68, 0.28);
-      const wrPos = new THREE.Vector3(-0.04, 1.15, 0.08);
+      let poleHint = new THREE.Vector3(0.95, 0.5, -0.15);
+      const wrPos = new THREE.Vector3(0.46, 0.96, -0.04);
 
       if (stId === 'pronation-belt') {
-        const liftY = motion * 0.3;
-        pronationGroup.position.set(-0.12, liftY, 0);
-        pronationGroup.rotation.z = swayAngle;
-        wrPos.set(-0.12, 1.02 + liftY, 0);
-        hand.group.rotation.set(0.15, 0.2 + motion * 0.9, 1.25);
+        // Real Devon-style pronation lift: elbow bent ~90° tucked near ribs, forearm rises & twists!
+        const liftY = motion * 0.22;
+        poleHint = new THREE.Vector3(1.02, 0.42, -0.16);
+        wrPos.set(0.46 - motion * 0.04, 0.94 + liftY, -0.04);
+        pronationGroup.rotation.z = swayAngle * 0.7;
       } else if (stId === 'knuckle-riser') {
-        const liftY = motion * 0.28;
-        riserGroup.position.set(-0.12, liftY, 0);
-        riserGroup.rotation.z = swayAngle * 1.2;
-        wrPos.set(-0.12, 1.04 + liftY, 0);
-        hand.group.rotation.set(0.35 + motion * 0.38, 0.3, 1.4);
+        // Real knuckle-riser lift: elbow bent ~90° at hip, radial deviation lifts knuckles upward!
+        const liftY = motion * 0.24;
+        poleHint = new THREE.Vector3(1.02, 0.42, -0.16);
+        wrPos.set(0.48, 0.96 + liftY, -0.04);
+        riserGroup.rotation.z = swayAngle * 0.9;
       } else if (stId === 'multispinner') {
         const pull = motion * 0.26;
         wrPos.set(0.04 + pull, 1.18 + pull * 0.3, 0);
@@ -480,7 +517,7 @@ export const GymScene3D: React.FC<GymScene3DProps> = ({
         container.removeChild(renderer.domElement);
       }
     };
-  }, []);
+  }, [appearanceKey]);
 
   return (
     <div
