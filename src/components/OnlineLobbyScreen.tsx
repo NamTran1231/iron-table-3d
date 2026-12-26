@@ -70,10 +70,26 @@ export const OnlineLobbyScreen: React.FC<OnlineLobbyScreenProps> = ({
 
   useEffect(() => {
     const envUrl = import.meta.env.VITE_WS_URL as string | undefined;
+    const isHttps = window.location.protocol === 'https:';
     const host = window.location.hostname || 'localhost';
+
+    // On HTTPS (e.g. Vercel), never attempt insecure ws:// — browsers throw a synchronous SecurityError!
+    if (isHttps && (!envUrl || !envUrl.trim().startsWith('wss://'))) {
+      setConnected(false);
+      setStatus('VERCEL STATIC MODE // QUICK MATCH READY WITH RANKED ONLINE BOTS (SET VITE_WS_URL FOR LIVE HUMAN PVP)');
+      return;
+    }
+
     const wsUrl = envUrl && envUrl.trim().length > 0 ? envUrl.trim() : `ws://${host}:8081`;
 
-    const ws = new WebSocket(wsUrl);
+    let ws: WebSocket;
+    try {
+      ws = new WebSocket(wsUrl);
+    } catch {
+      setConnected(false);
+      setStatus('MATCH SERVER UNAVAILABLE — QUICK MATCH READY WITH RANKED BOTS');
+      return;
+    }
     wsRef.current = ws;
 
     ws.onopen = () => {
