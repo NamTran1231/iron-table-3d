@@ -54,6 +54,33 @@ const SegmentedMeter: React.FC<{
   );
 };
 
+const EQUALIZED_ONLINE_STATS = {
+  pronation: 45,
+  cupping: 45,
+  rising: 45,
+  backPressure: 45,
+  sidePressure: 45,
+  press: 45,
+};
+
+function mirrorStateForGuest(st: MatchLiveState): MatchLiveState {
+  return {
+    ...st,
+    armAngle: -st.armAngle,
+    armVelocity: -st.armVelocity,
+    wristControl: -st.wristControl,
+    counterStatus:
+      st.counterStatus === 'p1'
+        ? 'p2'
+        : st.counterStatus === 'p2'
+        ? 'p1'
+        : 'neutral',
+    winner: st.winner === 'p1' ? 'p2' : st.winner === 'p2' ? 'p1' : null,
+    p1: st.p2,
+    p2: st.p1,
+  };
+}
+
 export const MatchScreen: React.FC<MatchScreenProps> = ({
   mode,
   progress,
@@ -63,6 +90,9 @@ export const MatchScreen: React.FC<MatchScreenProps> = ({
   onMatchFinish,
   onExit,
 }) => {
+  const isOnlineEqualized =
+    mode === 'online' && onlineSession?.ruleMode === 'equalized';
+
   const initialState = createInitialMatchState({
     mode,
     bestOf:
@@ -70,7 +100,7 @@ export const MatchScreen: React.FC<MatchScreenProps> = ({
         ? opponent.bestOf
         : 3,
     p1Name: mode === 'versus' ? 'PLAYER 01' : progress.fighter.name,
-    p1Stats: progress.stats,
+    p1Stats: isOnlineEqualized ? { ...EQUALIZED_ONLINE_STATS } : progress.stats,
     p1Loadout: progress.loadout,
     p1TendonHealth: mode === 'versus' || mode === 'online' ? 100 : progress.tendonHealth,
     p1MoveMastery: progress.moveMastery,
@@ -79,7 +109,23 @@ export const MatchScreen: React.FC<MatchScreenProps> = ({
     p1ShirtColor: progress.fighter.shirtColor,
     p1WristbandColor: progress.fighter.wristbandColor,
     opponent,
+    p2Stats:
+      mode === 'online' && onlineSession
+        ? isOnlineEqualized
+          ? { ...EQUALIZED_ONLINE_STATS }
+          : onlineSession.remoteFighter.stats
+        : undefined,
+    p2Loadout:
+      mode === 'online' && onlineSession
+        ? onlineSession.remoteFighter.loadout
+        : undefined,
   });
+
+  if (mode === 'online' && onlineSession) {
+    initialState.p2.name = onlineSession.remoteFighter.name;
+    initialState.p2.skinTone = onlineSession.remoteFighter.skinTone;
+    initialState.p2.shirtColor = onlineSession.remoteFighter.shirtColor;
+  }
 
   const matchRef = useRef<MatchLiveState>(initialState);
   const aiMemRef = useRef<AIControllerMemory>({
@@ -91,35 +137,55 @@ export const MatchScreen: React.FC<MatchScreenProps> = ({
   const [hud, setHud] = useState<MatchLiveState>(initialState);
   const [cameraMode, setCameraMode] = useState<'pov' | 'broadcast'>('pov');
 
-  // Online WebSocket sync listener
+  // Online P2P WebRTC DataChannel Listener
   useEffect(() => {
     if (mode !== 'online' || !onlineSession) return;
-    const ws = onlineSession.ws;
-    const onMsg = (ev: MessageEvent) => {
-      try {
-        const msg = JSON.parse(ev.data);
-        if (msg.type === 'state' && msg.state) {
-          matchRef.current = msg.state;
-          setHud({ ...msg.state, p1: { ...msg.state.p1 }, p2: { ...msg.state.p2 } });
-        } else if (msg.type === 'opponent_left') {
-          matchRef.current.phase = 'matchEnd';
-          matchRef.current.bannerText = 'OPPONENT DISCONNECTED';
-          matchRef.current.bannerSub = 'Returning to lobby...';
-          matchRef.current.bannerTimer = 99;
-          setHud({ ...matchRef.current });
-        }
-      } catch {
-        // ignore
+    const { conn, isHost } = onlineSession;
+
+    const onData = (raw: unknown) => {
+      const msg = raw as {
+        type?: string;
+        action?: string;
+        value?: boolean;
+        moveId?: MoveId;
+        state?: MatchLiveState;
+      };
+      if (!msg?.type) return;
+
+      if (isHost && msg.type === 'input') {
+        const st = matchRef.current;
+        if (msg.action === 'pull') st.p2.pulling = !!msg.value;
+        else if (msg.action === 'move' && msg.moveId) st.p2.activeMove = msg.moveId;
+        else if (msg.action === 'climb') matchRef.current = applyGripClimb(st, 'p2');
+        else if (msg.action === 'surge') matchRef.current = triggerSurge(st, 'p2');
+      } else if (!isHost && msg.type === 'state' && msg.state) {
+        matchRef.current = msg.state;
+        setHud({ ...msg.state, p1: { ...msg.state.p1 }, p2: { ...msg.state.p2 } });
       }
     };
-    ws.addEventListener('message', onMsg);
-    return () => ws.removeEventListener('message', onMsg);
+
+    const onClose = () => {
+      matchRef.current.phase = 'matchEnd';
+      matchRef.current.bannerText = 'OPPONENT DISCONNECTED';
+      matchRef.current.bannerSub = 'P2P connection closed.';
+      matchRef.current.bannerTimer = 99;
+      setHud({ ...matchRef.current });
+    };
+
+    conn.on('data', onData);
+    conn.on('close', onClose);
+    return () => {
+      conn.off('data', onData);
+      conn.off('close', onClose);
+    };
   }, [mode, onlineSession]);
 
   useEffect(() => {
-    if (mode === 'online') return; // authoritative server runs physics
+    // Guest receives mirrored state from Host; Host + offline modes run local physics
+    if (mode === 'online' && onlineSession && !onlineSession.isHost) return;
     let lastTs = performance.now();
     let hudTimer = 0;
+    let netTimer = 0;
     let rafId = 0;
 
     const loop = (now: number) => {
@@ -129,7 +195,7 @@ export const MatchScreen: React.FC<MatchScreenProps> = ({
       const updated = stepMatchPhysics(
         matchRef.current,
         dt,
-        mode === 'versus' ? 100 : progress.tendonHealth,
+        mode === 'versus' || mode === 'online' ? 100 : progress.tendonHealth,
         opponent,
         aiMemRef.current
       );
@@ -151,6 +217,18 @@ export const MatchScreen: React.FC<MatchScreenProps> = ({
         }
       }
 
+      // Host broadcasts mirrored state to Guest over WebRTC at ~25Hz
+      if (mode === 'online' && onlineSession?.isHost && onlineSession.conn.open) {
+        netTimer += dt;
+        if (netTimer >= 0.04) {
+          netTimer = 0;
+          onlineSession.conn.send({
+            type: 'state',
+            state: mirrorStateForGuest(updated),
+          });
+        }
+      }
+
       hudTimer += dt;
       if (hudTimer >= 0.04) {
         hudTimer = 0;
@@ -162,13 +240,20 @@ export const MatchScreen: React.FC<MatchScreenProps> = ({
 
     rafId = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(rafId);
-  }, [mode, opponent, progress.tendonHealth, onMatchFinish]);
+  }, [mode, opponent, onlineSession, progress.tendonHealth, onMatchFinish]);
 
   const sendOnlineInput = (payload: object) => {
-    if (mode === 'online' && onlineSession && onlineSession.ws.readyState === 1) {
-      onlineSession.ws.send(JSON.stringify({ type: 'input', ...payload }));
+    if (
+      mode === 'online' &&
+      onlineSession &&
+      !onlineSession.isHost &&
+      onlineSession.conn.open
+    ) {
+      onlineSession.conn.send({ type: 'input', ...payload });
     }
   };
+
+  const isOnlineGuest = mode === 'online' && !!onlineSession && !onlineSession.isHost;
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -177,7 +262,7 @@ export const MatchScreen: React.FC<MatchScreenProps> = ({
 
       if (e.code === 'Space') {
         e.preventDefault();
-        if (mode === 'online') {
+        if (isOnlineGuest) {
           if (st.phase === 'setup') sendOnlineInput({ action: 'climb' });
           else sendOnlineInput({ action: 'pull', value: true });
           return;
@@ -188,7 +273,7 @@ export const MatchScreen: React.FC<MatchScreenProps> = ({
           st.p1.pulling = true;
         }
       } else if (e.code === 'KeyE') {
-        if (mode === 'online') {
+        if (isOnlineGuest) {
           sendOnlineInput({ action: 'surge' });
           soundEngine.playSurge();
         } else {
@@ -197,7 +282,7 @@ export const MatchScreen: React.FC<MatchScreenProps> = ({
       } else if (e.key === '1' || e.key === '2' || e.key === '3' || e.key === '4') {
         const idx = Number(e.key) - 1;
         const moveId = st.p1.loadout[idx];
-        if (mode === 'online') {
+        if (isOnlineGuest) {
           sendOnlineInput({ action: 'move', moveId });
         } else {
           st.p1.activeMove = moveId;
@@ -234,7 +319,7 @@ export const MatchScreen: React.FC<MatchScreenProps> = ({
     const onKeyUp = (e: KeyboardEvent) => {
       const st = matchRef.current;
       if (e.code === 'Space') {
-        if (mode === 'online') sendOnlineInput({ action: 'pull', value: false });
+        if (isOnlineGuest) sendOnlineInput({ action: 'pull', value: false });
         else st.p1.pulling = false;
       }
       if (st.mode === 'versus' && e.code === 'Enter') st.p2.pulling = false;
@@ -249,7 +334,7 @@ export const MatchScreen: React.FC<MatchScreenProps> = ({
   }, []);
 
   const handleSelectMove = (side: 'p1' | 'p2', moveId: MoveId) => {
-    if (mode === 'online' && side === 'p1') {
+    if (isOnlineGuest && side === 'p1') {
       sendOnlineInput({ action: 'move', moveId });
       soundEngine.playMoveSwitch();
       return;
@@ -264,7 +349,7 @@ export const MatchScreen: React.FC<MatchScreenProps> = ({
   };
 
   const handleSetPulling = (side: 'p1' | 'p2', pulling: boolean) => {
-    if (mode === 'online' && side === 'p1') {
+    if (isOnlineGuest && side === 'p1') {
       if (pulling && matchRef.current.phase === 'setup') {
         sendOnlineInput({ action: 'climb' });
       } else {
@@ -280,7 +365,7 @@ export const MatchScreen: React.FC<MatchScreenProps> = ({
   };
 
   const handleSurge = (side: 'p1' | 'p2') => {
-    if (mode === 'online' && side === 'p1') {
+    if (isOnlineGuest && side === 'p1') {
       sendOnlineInput({ action: 'surge' });
       soundEngine.playSurge();
       return;

@@ -561,15 +561,19 @@ export default function App() {
             customFighterUrl={customFighterUrl}
             onlineSession={onlineSession}
             onMatchFinish={handleMatchFinish}
-            onExit={() =>
+            onExit={() => {
+              if (onlineSession) {
+                onlineSession.peer.destroy();
+                setOnlineSession(null);
+              }
               setTab(
                 matchMode === 'tournament'
                   ? 'tournament'
                   : matchMode === 'online'
                   ? 'online'
                   : 'camp'
-              )
-            }
+              );
+            }}
           />
         )}
 

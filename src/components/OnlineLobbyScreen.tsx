@@ -1,13 +1,23 @@
 import React, { useEffect, useRef, useState } from 'react';
+import Peer, { DataConnection } from 'peerjs';
 import { FULL_ROSTER } from '../data/leagues';
-import { MatchLiveState, OpponentProfile, PlayerProgress } from '../types';
+import { FighterStats, MoveId, OpponentProfile, PlayerProgress } from '../types';
+
+export interface OnlineFighterPayload {
+  name: string;
+  stats: FighterStats;
+  loadout: [MoveId, MoveId, MoveId, MoveId];
+  skinTone: string;
+  shirtColor: string;
+}
 
 export interface OnlineSession {
-  ws: WebSocket;
+  peer: Peer;
+  conn: DataConnection;
+  isHost: boolean;
   roomCode: string;
   ruleMode: 'equalized' | 'open';
-  side: 'p1' | 'p2';
-  latestStateRef: React.MutableRefObject<MatchLiveState | null>;
+  remoteFighter: OnlineFighterPayload;
 }
 
 interface OnlineLobbyScreenProps {
@@ -31,9 +41,9 @@ function createRankedBot(
 ): OpponentProfile {
   const base = FULL_ROSTER[Math.floor(Math.random() * FULL_ROSTER.length)];
   const tag = BOT_TAGS[Math.floor(Math.random() * BOT_TAGS.length)];
-  const avg =
-    Object.values(playerStats).reduce((a, b) => a + b, 0) / 6;
-  const targetKg = ruleMode === 'equalized' ? 45 : Math.max(22, Math.round(avg * 0.98));
+  const avg = Object.values(playerStats).reduce((a, b) => a + b, 0) / 6;
+  const targetKg =
+    ruleMode === 'equalized' ? 45 : Math.max(22, Math.round(avg * 0.98));
 
   return {
     ...base,
@@ -58,104 +68,141 @@ export const OnlineLobbyScreen: React.FC<OnlineLobbyScreenProps> = ({
 }) => {
   const [ruleMode, setRuleMode] = useState<'equalized' | 'open'>('equalized');
   const [joinCode, setJoinCode] = useState('');
-  const [status, setStatus] = useState<string>('CONNECTING TO MATCH SERVER...');
-  const [connected, setConnected] = useState(false);
+  const [status, setStatus] = useState<string>(
+    'P2P WEBRTC READY // CREATE A ROOM CODE OR JOIN A FRIEND ANYWHERE'
+  );
   const [createdCode, setCreatedCode] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const [searchingBotCountdown, setSearchingBotCountdown] = useState<number | null>(null);
 
-  const wsRef = useRef<WebSocket | null>(null);
-  const latestStateRef = useRef<MatchLiveState | null>(null);
+  const peerRef = useRef<Peer | null>(null);
   const handedOffRef = useRef(false);
   const botTimerRef = useRef<number | null>(null);
 
+  const myFighter: OnlineFighterPayload = {
+    name: progress.fighter.name,
+    stats: progress.stats,
+    loadout: progress.loadout,
+    skinTone: progress.fighter.skinTone,
+    shirtColor: progress.fighter.shirtColor,
+  };
+
   useEffect(() => {
-    const envUrl = import.meta.env.VITE_WS_URL as string | undefined;
-    const isHttps = window.location.protocol === 'https:';
-    const host = window.location.hostname || 'localhost';
-
-    // On HTTPS (e.g. Vercel), never attempt insecure ws:// — browsers throw a synchronous SecurityError!
-    if (isHttps && (!envUrl || !envUrl.trim().startsWith('wss://'))) {
-      setConnected(false);
-      setStatus('VERCEL STATIC MODE // QUICK MATCH READY WITH RANKED ONLINE BOTS (SET VITE_WS_URL FOR LIVE HUMAN PVP)');
-      return;
-    }
-
-    const wsUrl = envUrl && envUrl.trim().length > 0 ? envUrl.trim() : `ws://${host}:8081`;
-
-    let ws: WebSocket;
-    try {
-      ws = new WebSocket(wsUrl);
-    } catch {
-      setConnected(false);
-      setStatus('MATCH SERVER UNAVAILABLE — QUICK MATCH READY WITH RANKED BOTS');
-      return;
-    }
-    wsRef.current = ws;
-
-    ws.onopen = () => {
-      setConnected(true);
-      setStatus(`CONNECTED // ONLINE MATCH SERVER READY (${wsUrl})`);
-    };
-
-    ws.onerror = () => {
-      setConnected(false);
-      setStatus('SERVER OFFLINE — QUICK MATCH WILL USE RANKED ONLINE BOT BACKFILL');
-    };
-
-    ws.onclose = () => {
-      if (!handedOffRef.current) {
-        setConnected(false);
-        setStatus('SERVER OFFLINE — QUICK MATCH AVAILABLE WITH BOT BACKFILL');
-      }
-    };
-
-    ws.onmessage = (ev) => {
-      try {
-        const msg = JSON.parse(ev.data);
-        if (msg.type === 'room_created') {
-          setCreatedCode(msg.code);
-          setStatus(`ROOM ${msg.code} CREATED — SHARE THIS CODE WITH YOUR OPPONENT!`);
-        } else if (msg.type === 'queued') {
-          setStatus(`SEARCHING HUMAN OPPONENT (${msg.ruleMode.toUpperCase()}) — BOT BACKFILL IN 5S...`);
-        } else if (msg.type === 'error') {
-          setStatus(`ERROR: ${msg.message}`);
-        } else if (msg.type === 'state') {
-          latestStateRef.current = msg.state;
-        } else if (msg.type === 'match_start') {
-          if (botTimerRef.current) window.clearInterval(botTimerRef.current);
-          handedOffRef.current = true;
-          onOnlineMatchReady({
-            ws,
-            roomCode: msg.code,
-            ruleMode: msg.ruleMode,
-            side: msg.side,
-            latestStateRef,
-          });
-        }
-      } catch {
-        // ignore
-      }
-    };
-
     return () => {
       if (botTimerRef.current) window.clearInterval(botTimerRef.current);
-      if (!handedOffRef.current && ws.readyState <= 1) {
-        ws.close();
+      if (!handedOffRef.current && peerRef.current) {
+        peerRef.current.destroy();
       }
     };
-  }, [onOnlineMatchReady]);
+  }, []);
 
-  const startQuickMatchWithBackfill = () => {
-    if (botTimerRef.current) window.clearInterval(botTimerRef.current);
-
-    if (connected) {
-      send({ type: 'quick_match', ruleMode, fighter: fighterPayload });
-    } else {
-      setStatus('MATCHING AGAINST RANKED ONLINE BOT...');
+  const cleanupPeer = () => {
+    if (peerRef.current) {
+      peerRef.current.destroy();
+      peerRef.current = null;
     }
+  };
 
-    let secs = connected ? 5 : 2;
+  const handleCreateRoom = () => {
+    cleanupPeer();
+    setBusy(true);
+    const digits = String(Math.floor(1000 + Math.random() * 9000));
+    const code = `IRON-${digits}`;
+    const peerId = `irontable-${digits}`;
+    setStatus(`OPENING P2P ROOM ${code}...`);
+
+    const peer = new Peer(peerId, { debug: 0 });
+    peerRef.current = peer;
+
+    peer.on('open', () => {
+      setCreatedCode(code);
+      setBusy(false);
+      setStatus(`ROOM ${code} LIVE! SEND THIS CODE TO YOUR FRIEND TO JOIN.`);
+    });
+
+    peer.on('connection', (conn) => {
+      setStatus('OPPONENT CONNECTING... LOCKING HANDS!');
+      conn.on('open', () => {
+        conn.send({ type: 'hello', fighter: myFighter, ruleMode });
+      });
+      conn.on('data', (raw: unknown) => {
+        const msg = raw as { type?: string; fighter?: OnlineFighterPayload };
+        if (msg?.type === 'hello' && msg.fighter && !handedOffRef.current) {
+          handedOffRef.current = true;
+          onOnlineMatchReady({
+            peer,
+            conn,
+            isHost: true,
+            roomCode: code,
+            ruleMode,
+            remoteFighter: msg.fighter,
+          });
+        }
+      });
+    });
+
+    peer.on('error', (err) => {
+      setBusy(false);
+      setStatus(`P2P ERROR: ${err.message || 'Could not open room — try again.'}`);
+    });
+  };
+
+  const handleJoinRoom = () => {
+    const clean = joinCode.trim().toUpperCase().replace(/^IRON-?/, '');
+    if (clean.length < 4) {
+      setStatus('ENTER A VALID 4-DIGIT CODE (E.G. IRON-4821)');
+      return;
+    }
+    cleanupPeer();
+    setBusy(true);
+    const targetPeerId = `irontable-${clean}`;
+    const displayCode = `IRON-${clean}`;
+    setStatus(`CONNECTING TO ROOM ${displayCode}...`);
+
+    const peer = new Peer({ debug: 0 });
+    peerRef.current = peer;
+
+    peer.on('open', () => {
+      const conn = peer.connect(targetPeerId, { reliable: true });
+      conn.on('open', () => {
+        setStatus(`CONNECTED TO ${displayCode}! SYNCING FIGHTERS...`);
+        conn.send({ type: 'hello', fighter: myFighter });
+      });
+      conn.on('data', (raw: unknown) => {
+        const msg = raw as {
+          type?: string;
+          fighter?: OnlineFighterPayload;
+          ruleMode?: 'equalized' | 'open';
+        };
+        if (msg?.type === 'hello' && msg.fighter && !handedOffRef.current) {
+          handedOffRef.current = true;
+          onOnlineMatchReady({
+            peer,
+            conn,
+            isHost: false,
+            roomCode: displayCode,
+            ruleMode: msg.ruleMode ?? 'equalized',
+            remoteFighter: msg.fighter,
+          });
+        }
+      });
+      conn.on('error', () => {
+        setBusy(false);
+        setStatus(`FAILED TO CONNECT TO ${displayCode}. CHECK THE CODE!`);
+      });
+    });
+
+    peer.on('error', (err) => {
+      setBusy(false);
+      setStatus(`JOIN ERROR: ${err.message || 'Room not found.'}`);
+    });
+  };
+
+  const startQuickMatchBot = () => {
+    if (botTimerRef.current) window.clearInterval(botTimerRef.current);
+    let secs = 2;
     setSearchingBotCountdown(secs);
+    setStatus('MATCHING AGAINST RANKED ONLINE BOT...');
     botTimerRef.current = window.setInterval(() => {
       secs -= 1;
       setSearchingBotCountdown(secs);
@@ -167,35 +214,22 @@ export const OnlineLobbyScreen: React.FC<OnlineLobbyScreenProps> = ({
     }, 1000);
   };
 
-  const fighterPayload = {
-    name: progress.fighter.name,
-    stats: progress.stats,
-    loadout: progress.loadout,
-    skinTone: progress.fighter.skinTone,
-    shirtColor: progress.fighter.shirtColor,
-  };
-
-  const send = (payload: object) => {
-    if (wsRef.current && wsRef.current.readyState === 1) {
-      wsRef.current.send(JSON.stringify(payload));
-    }
-  };
+  const shareUrl =
+    typeof window !== 'undefined' ? window.location.origin : 'https://iron-table-3d.vercel.app';
 
   return (
     <div className="split-console">
       <div className="split-pane left">
         <div className="pane-header">
           <div>
-            <div className="pane-kicker">REAL-TIME WEBSOCKET 1V1 ARENA</div>
+            <div className="pane-kicker">SERVERLESS PEER-TO-PEER WEBRTC 1V1</div>
             <div className="pane-title">ONLINE MULTIPLAYER LOBBY</div>
           </div>
-          <span className={`stamp-tag ${connected ? 'green' : 'red'}`}>
-            {connected ? 'SERVER ONLINE' : 'OFFLINE'}
-          </span>
+          <span className="stamp-tag green">P2P LIVE</span>
         </div>
 
         <div style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 18 }}>
-          {/* Fair-Play Mode Toggle */}
+          {/* Stat Rule Mode */}
           <div>
             <div className="pane-kicker" style={{ marginBottom: 8 }}>
               MATCH STAT RULES
@@ -217,7 +251,7 @@ export const OnlineLobbyScreen: React.FC<OnlineLobbyScreenProps> = ({
                   RANKED EQUALIZED
                 </div>
                 <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: '#c4cbd6' }}>
-                  Equal 45 KG base stats — 100% skill, setup &amp; move counters
+                  Equal 45 KG base stats — 100% skill, setup &amp; counters
                 </div>
               </button>
 
@@ -234,39 +268,37 @@ export const OnlineLobbyScreen: React.FC<OnlineLobbyScreenProps> = ({
                 }}
               >
                 <div style={{ fontFamily: 'var(--font-display)', fontSize: 20 }}>
-                  OPEN WEIGHT (CAREER)
+                  OPEN WEIGHT (SAVED PRs)
                 </div>
                 <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: '#c4cbd6' }}>
-                  Bring your trained Iron Bay PRs straight to the table
+                  Both players bring their locally saved Iron Bay PRs
                 </div>
               </button>
             </div>
           </div>
 
-          {/* Quick Match & Create Room */}
+          {/* Create Room & Quick Match */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <button
               type="button"
               className="btn-brutal"
               style={{ padding: '16px', fontSize: 20 }}
-              disabled={searchingBotCountdown !== null}
-              onClick={startQuickMatchWithBackfill}
+              disabled={busy}
+              onClick={handleCreateRoom}
             >
-              {searchingBotCountdown !== null
-                ? `MATCHING (${searchingBotCountdown}S)...`
-                : 'QUICK MATCH (AUTO-BOT 5S)'}
+              CREATE PRIVATE ROOM
             </button>
 
             <button
               type="button"
               className="btn-steel"
               style={{ padding: '16px', fontSize: 16 }}
-              disabled={!connected}
-              onClick={() =>
-                send({ type: 'create_room', ruleMode, fighter: fighterPayload })
-              }
+              disabled={searchingBotCountdown !== null}
+              onClick={startQuickMatchBot}
             >
-              CREATE PRIVATE ROOM
+              {searchingBotCountdown !== null
+                ? `MATCHING (${searchingBotCountdown}S)...`
+                : 'QUICK MATCH (RANKED BOT)'}
             </button>
           </div>
 
@@ -279,8 +311,18 @@ export const OnlineLobbyScreen: React.FC<OnlineLobbyScreenProps> = ({
                 textAlign: 'center',
               }}
             >
-              <div className="pane-kicker">PRIVATE ROOM CODE (OPEN A 2ND TAB TO TEST!)</div>
-              <div style={{ fontFamily: 'var(--font-display)', fontSize: 44, color: '#ffd400', letterSpacing: '0.12em' }}>
+              <div className="pane-kicker">
+                SEND THIS CODE TO YOUR FRIEND ({shareUrl})
+              </div>
+              <div
+                style={{
+                  fontFamily: 'var(--font-display)',
+                  fontSize: 48,
+                  color: '#ffd400',
+                  letterSpacing: '0.12em',
+                  lineHeight: 1.1,
+                }}
+              >
                 {createdCode}
               </div>
             </div>
@@ -295,11 +337,11 @@ export const OnlineLobbyScreen: React.FC<OnlineLobbyScreenProps> = ({
             }}
           >
             <div className="pane-kicker" style={{ marginBottom: 8 }}>
-              JOIN PRIVATE ROOM BY CODE
+              JOIN A FRIEND&apos;S ROOM BY CODE
             </div>
             <div style={{ display: 'flex', gap: 10 }}>
               <input
-                placeholder="IRON-1234"
+                placeholder="IRON-4821"
                 value={joinCode}
                 onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
                 style={{
@@ -309,21 +351,15 @@ export const OnlineLobbyScreen: React.FC<OnlineLobbyScreenProps> = ({
                   border: '1px solid var(--line-hard)',
                   color: '#ffd400',
                   fontFamily: 'var(--font-mono)',
-                  fontSize: 18,
+                  fontSize: 20,
                   letterSpacing: '0.1em',
                 }}
               />
               <button
                 type="button"
                 className="btn-brutal"
-                disabled={!connected || joinCode.trim().length < 4}
-                onClick={() =>
-                  send({
-                    type: 'join_room',
-                    code: joinCode.trim(),
-                    fighter: fighterPayload,
-                  })
-                }
+                disabled={busy || joinCode.trim().length < 4}
+                onClick={handleJoinRoom}
               >
                 JOIN ROOM
               </button>
@@ -344,18 +380,38 @@ export const OnlineLobbyScreen: React.FC<OnlineLobbyScreenProps> = ({
         </div>
       </div>
 
-      {/* RIGHT PANE: HOW TO PLAY ONLINE 1V1 */}
+      {/* RIGHT PANE: GLOBAL P2P BRIEFING */}
       <div className="split-pane right">
         <div className="pane-header">
           <div>
-            <div className="pane-kicker">30HZ AUTHORITATIVE SERVER</div>
-            <div className="pane-title">ONLINE PVP BRIEFING</div>
+            <div className="pane-kicker">WORKS DIRECTLY ON VERCEL // ZERO SERVER</div>
+            <div className="pane-title">HOW TO PLAY WITH FRIENDS</div>
           </div>
         </div>
-        <div style={{ padding: 22, fontFamily: 'var(--font-mono)', fontSize: 14, color: '#c4cbd6', lineHeight: 1.7 }}>
-          <p><strong style={{ color: '#ffd400' }}>01 // MIRRORED 1ST-PERSON POV:</strong> Both players pull from their own first-person perspective across the 3D table.</p>
-          <p style={{ marginTop: 12 }}><strong style={{ color: '#ffd400' }}>02 // INSTANT 2-TAB TEST:</strong> Open a second browser tab to <code style={{ color: '#f5f5f2' }}>http://localhost:5173/</code>, click <strong>CREATE PRIVATE ROOM</strong> here, and enter the <strong>IRON-XXXX</strong> code in the second tab.</p>
-          <p style={{ marginTop: 12 }}><strong style={{ color: '#ffd400' }}>03 // CONTROLS:</strong> Tap <code>SPACE</code> during Grip Setup, hold <code>SPACE</code> to Pull, press <code>E</code> for Surge, and use <code>1-4</code> (or click the Move Dial) to counter your opponent in real time!</p>
+        <div
+          style={{
+            padding: 22,
+            fontFamily: 'var(--font-mono)',
+            fontSize: 15,
+            color: '#c4cbd6',
+            lineHeight: 1.7,
+          }}
+        >
+          <p>
+            <strong style={{ color: '#ffd400' }}>01 // CREATE ROOM:</strong> Click{' '}
+            <strong>CREATE PRIVATE ROOM</strong> to generate a live code like{' '}
+            <code>IRON-4821</code>.
+          </p>
+          <p style={{ marginTop: 14 }}>
+            <strong style={{ color: '#ffd400' }}>02 // FRIEND JOINS ANYWHERE:</strong> Send
+            your friend <code style={{ color: '#f5f5f2' }}>{shareUrl}</code> and your code.
+            They open <strong>05 // ONLINE PVP</strong>, enter the code, and click{' '}
+            <strong>JOIN ROOM</strong>.
+          </p>
+          <p style={{ marginTop: 14 }}>
+            <strong style={{ color: '#ffd400' }}>03 // MIRRORED 1ST-PERSON POV:</strong> Both
+            browsers connect directly via WebRTC and pull from their own 1st-person POV!
+          </p>
         </div>
       </div>
     </div>
