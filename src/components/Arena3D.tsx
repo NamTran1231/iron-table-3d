@@ -420,7 +420,7 @@ export const Arena3D: React.FC<Arena3DProps> = ({
     const p1Arm = buildPullingArm(
       p1SkinMat,
       p1HasSleeve ? p1ShirtMat : undefined,
-      0x0077ff,
+      new THREE.Color(initial.p1.wristbandColor ?? '#0077ff').getHex(),
       p1Profile.armBulk,
       p1Profile.handScale
     );

@@ -10,6 +10,7 @@ import {
   WeightClass,
 } from '../types';
 import { BUILD_PROFILES, DEFAULT_APPEARANCE } from './three/proModels';
+import { FighterPreview3D } from './FighterPreview3D';
 
 interface FighterCreatorScreenProps {
   progress: PlayerProgress;
@@ -52,6 +53,7 @@ const OUTFIT_STYLES: { id: OutfitStyle; label: string }[] = [
 const HAIR_COLORS = ['#121010', '#3b2618', '#6b4c32', '#9c8a78', '#b88644'];
 const SKIN_TONES = ['#f0c8a8', '#d9a47e', '#c6895e', '#9c623e', '#6b4028'];
 const SHIRT_COLORS = ['#1d4ed8', '#b91c1c', '#15803d', '#18181b', '#6d28d9', '#c2410c'];
+const WRISTBAND_COLORS = ['#0077ff', '#ef4444', '#ffd400', '#10b981', '#a855f7', '#f5f5f2'];
 
 export const FighterCreatorScreen: React.FC<FighterCreatorScreenProps> = ({
   progress,
@@ -205,16 +207,24 @@ export const FighterCreatorScreen: React.FC<FighterCreatorScreenProps> = ({
         </div>
       </div>
 
-      {/* RIGHT PANE: 3D APPEARANCE & CAREER TROPHY CASE */}
+      {/* RIGHT PANE: LIVE 3D CHARACTER PREVIEW & CUSTOMIZATION */}
       <div className="split-pane right">
         <div className="pane-header">
           <div>
-            <div className="pane-kicker">3D TABLE APPEARANCE</div>
-            <div className="pane-title">GEAR &amp; TROPHY CASE</div>
+            <div className="pane-kicker">DRAG TO ROTATE // SYNCED IN GYM &amp; ONLINE PVP</div>
+            <div className="pane-title">LIVE 3D ARM WRESTLER</div>
           </div>
+          <span className="stamp-tag green">{BUILD_PROFILES[app.build].label}</span>
         </div>
 
-        <div style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 20 }}>
+        <FighterPreview3D
+          skinTone={form.skinTone}
+          shirtColor={form.shirtColor}
+          wristbandColor={form.wristbandColor}
+          appearance={app}
+        />
+
+        <div style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div>
             <div className="pane-kicker" style={{ marginBottom: 8 }}>
               BODY BUILD &amp; LEVER PROFILE (LIVE 3D &amp; ONLINE PVP)
@@ -393,6 +403,30 @@ export const FighterCreatorScreen: React.FC<FighterCreatorScreenProps> = ({
                     background: hex,
                     border:
                       form.shirtColor === hex
+                        ? '3px solid #ffd400'
+                        : '2px solid var(--line-hard)',
+                  }}
+                />
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <div className="pane-kicker" style={{ marginBottom: 8 }}>
+              WRISTBAND COLOR
+            </div>
+            <div style={{ display: 'flex', gap: 10 }}>
+              {WRISTBAND_COLORS.map((hex) => (
+                <button
+                  key={hex}
+                  type="button"
+                  onClick={() => setForm({ ...form, wristbandColor: hex })}
+                  style={{
+                    width: 40,
+                    height: 40,
+                    background: hex,
+                    border:
+                      form.wristbandColor === hex
                         ? '3px solid #ffd400'
                         : '2px solid var(--line-hard)',
                   }}
