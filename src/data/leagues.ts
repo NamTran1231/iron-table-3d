@@ -1,7 +1,7 @@
 import { FightContract, OpponentProfile } from '../types';
 
 export interface LeagueTierInfo {
-  tier: 1 | 2 | 3;
+  tier: 1 | 2 | 3 | 4;
   name: string;
   shortName: string;
   beltName: string;
@@ -32,6 +32,14 @@ export const LEAGUE_TIERS: LeagueTierInfo[] = [
     beltName: 'UNDISPUTED WORLD CHAMPIONSHIP BELT',
     description:
       'The biggest stage on earth. Best-of-5 PPV main events against living legends.',
+  },
+  {
+    tier: 4,
+    name: 'HALL OF LEGENDS // MYTHIC TIER',
+    shortName: 'TIER 4 // MYTHIC',
+    beltName: 'IMMORTAL IRON LEGACY BELT',
+    description:
+      'Post-championship 95–140 KG mythic monsters. Designed to punish overpowered stats with ruthless counters.',
   },
 ];
 
@@ -284,10 +292,73 @@ export const FULL_ROSTER: OpponentProfile[] = [
     shirtColor: '#18181b',
     appearance: { build: 'hulk', hairStyle: 'shortFade', hairColor: '#121010', beardStyle: 'heavyHulkBeard', outfit: 'compressionTee' },
   },
+
+  // === TIER 4: HALL OF LEGENDS // MYTHIC BOSSES (95 - 140 KG) ===
+  {
+    id: 'mythic-toddzilla',
+    name: 'Todd "The Side-Roll Myth" H.',
+    nickname: 'The Myth',
+    country: 'USA',
+    tier: 4,
+    style: 'Mythic Shoulder Roll',
+    bio: '95 KG mythic side-pressure specialist. Smashes straight sideways with Shoulder Roll even if you take his wrist.',
+    rank: 0,
+    bestOf: 5,
+    rewardCash: 3200,
+    stats: { pronation: 86, cupping: 92, rising: 84, backPressure: 90, sidePressure: 108, press: 98 },
+    loadout: ['shoulderRoll', 'deepHook', 'flopWristPress', 'defensiveDrag'],
+    primaryMove: 'shoulderRoll',
+    aiAggression: 0.92,
+    aiCounterSkill: 0.94,
+    skinTone: '#e0b08b',
+    shirtColor: '#7c2d12',
+    appearance: { build: 'stocky', hairStyle: 'buzz', hairColor: '#8c8378', beardStyle: 'goatee', outfit: 'tankTop' },
+  },
+  {
+    id: 'mythic-brzenk',
+    name: 'John "The GOAT" B.',
+    nickname: 'The GOAT',
+    country: 'USA',
+    tier: 4,
+    style: 'Mythic Adaptive Master',
+    bio: '115 KG legend with 96% counter IQ. Reads every dial switch, climbs your hand mid-pull, and punishes any mistake.',
+    rank: 0,
+    bestOf: 5,
+    rewardCash: 4500,
+    stats: { pronation: 116, cupping: 118, rising: 114, backPressure: 116, sidePressure: 112, press: 110 },
+    loadout: ['postingTopRoll', 'deepHook', 'shoulderRoll', 'defensiveDrag'],
+    primaryMove: 'postingTopRoll',
+    aiAggression: 0.86,
+    aiCounterSkill: 0.96,
+    skinTone: '#d9a47e',
+    shirtColor: '#1e3a8a',
+    appearance: { build: 'athletic', hairStyle: 'shortFade', hairColor: '#6e655c', beardStyle: 'stubble', outfit: 'compressionTee' },
+  },
+  {
+    id: 'mythic-colossus',
+    name: 'Levan "UNSTOPPABLE 200KG" PRIME',
+    nickname: 'THE COLOSSUS',
+    country: 'GEO',
+    tier: 4,
+    isTierChampion: true,
+    style: 'Mythic Overlord (140 KG)',
+    bio: 'Peak prime superheavyweight monster. 135–142 KG across every vector — only mastery, counters, and perfect micro-movements survive.',
+    rank: 0,
+    bestOf: 5,
+    rewardCash: 7500,
+    stats: { pronation: 140, cupping: 142, rising: 132, backPressure: 138, sidePressure: 136, press: 135 },
+    loadout: ['postingTopRoll', 'flopWristPress', 'shoulderRoll', 'deepHook'],
+    primaryMove: 'postingTopRoll',
+    aiAggression: 0.9,
+    aiCounterSkill: 0.98,
+    skinTone: '#c6895e',
+    shirtColor: '#09090b',
+    appearance: { build: 'hulk', hairStyle: 'shortFade', hairColor: '#0c0a0a', beardStyle: 'heavyHulkBeard', outfit: 'sleevelessHoodie' },
+  },
 ];
 
 export function generateContractOffers(
-  tier: 1 | 2 | 3,
+  tier: 1 | 2 | 3 | 4,
   defeatedIds: string[]
 ): FightContract[] {
   const tierRoster = FULL_ROSTER.filter((o) => o.tier === tier);

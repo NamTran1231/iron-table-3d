@@ -12,7 +12,7 @@ export interface TournamentState {
   championName: string | null;
 }
 
-export function createNewTournament(playerTier: 1 | 2 | 3): TournamentState {
+export function createNewTournament(playerTier: 1 | 2 | 3 | 4): TournamentState {
   // Pick 7 opponents weighted around player's tier
   const pool = [...FULL_ROSTER].sort(
     (a, b) => Math.abs(a.tier - playerTier) - Math.abs(b.tier - playerTier)

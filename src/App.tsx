@@ -37,6 +37,8 @@ const DEFAULT_MASTERY: MoveMasteryMap = {
   flopWristPress: { level: 1, xp: 0 },
   kingsMove: { level: 1, xp: 0 },
   sidePressureHit: { level: 1, xp: 0 },
+  shoulderRoll: { level: 1, xp: 0 },
+  defensiveDrag: { level: 1, xp: 0 },
 };
 
 const DEFAULT_PROGRESS: PlayerProgress = {
@@ -77,6 +79,7 @@ const DEFAULT_PROGRESS: PlayerProgress = {
   },
   moveMastery: DEFAULT_MASTERY,
   tier: 1,
+  rankedElo: 1000,
   belts: [],
   titleDefenses: 0,
   fans: 1200,
@@ -206,7 +209,12 @@ export default function App() {
     if (station.stat === 'recovery') return;
     const statKey = station.stat as StatKey;
     setProgress((prev) => {
-      const nextVal = Math.round((prev.stats[statKey] + gainKg) * 10) / 10;
+      const cur = prev.stats[statKey];
+      // Diminishing returns above 80 KG so players don't trivially out-scale Tier 4 & Ranked!
+      const dimMult =
+        cur >= 130 ? 0.15 : cur >= 105 ? 0.3 : cur >= 80 ? 0.55 : 1.0;
+      const effectiveGain = Math.max(0.2, gainKg * dimMult);
+      const nextVal = Math.min(155, Math.round((cur + effectiveGain) * 10) / 10);
       return {
         ...prev,
         stats: { ...prev.stats, [statKey]: nextVal },
@@ -414,10 +422,13 @@ export default function App() {
       if (tierInfo && !progress.belts.includes(tierInfo.beltName)) {
         beltAwarded = tierInfo.beltName;
       }
-      if (opp.tier === progress.tier && progress.tier < 3) {
-        nextTier = (progress.tier + 1) as 1 | 2 | 3;
+      if (opp.tier === progress.tier && progress.tier < 4) {
+        nextTier = (progress.tier + 1) as 1 | 2 | 3 | 4;
       }
     }
+
+    const isRankedMatch = opp.id.startsWith('online-bot-');
+    const eloDelta = isRankedMatch ? (won ? 34 : -20) : 0;
 
     // Move XP from moves used in the match
     const moveXpGained: Partial<Record<MoveId, number>> = {};
@@ -436,6 +447,7 @@ export default function App() {
         ...prev,
         wins: prev.wins + (won ? 1 : 0),
         losses: prev.losses + (won ? 0 : 1),
+        rankedElo: Math.max(800, (prev.rankedElo ?? 1000) + eloDelta),
         cash: prev.cash + basePurse + hypeBonus,
         fans: Math.max(100, prev.fans + fansDelta),
         tier: nextTier,

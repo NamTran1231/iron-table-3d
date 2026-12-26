@@ -14,7 +14,9 @@ export type MoveId =
   | 'deepHook'
   | 'flopWristPress'
   | 'kingsMove'
-  | 'sidePressureHit';
+  | 'sidePressureHit'
+  | 'shoulderRoll'
+  | 'defensiveDrag';
 
 export type WeightClass = '75kg' | '95kg' | '115kg' | 'Open';
 
@@ -100,7 +102,7 @@ export interface OpponentProfile {
   name: string;
   nickname: string;
   country: string;
-  tier: 1 | 2 | 3;
+  tier: 1 | 2 | 3 | 4;
   isTierChampion?: boolean;
   style: string;
   bio: string;
@@ -136,7 +138,8 @@ export interface PlayerProgress {
   stats: FighterStats;
   prHistory: Record<StatKey, number>;
   moveMastery: MoveMasteryMap;
-  tier: 1 | 2 | 3;
+  tier: 1 | 2 | 3 | 4;
+  rankedElo?: number;
   belts: string[];
   titleDefenses: number;
   fans: number;
@@ -176,6 +179,10 @@ export interface FighterLiveState {
   fouls: number;
   surgeCooldown: number;
   surgeActive: number;
+  climbCooldown?: number;
+  slipCooldown?: number;
+  commitCooldown?: number;
+  commitActive?: number;
   pulling: boolean;
   currentForceKg: number;
   roundsWon: number;

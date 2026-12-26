@@ -121,12 +121,12 @@ const BOT_ARCHETYPES: BotArchetype[] = [
   },
   {
     style: 'SIDE-PRESSURE FLASH',
-    primaryMove: 'sidePressureHit',
-    loadout: ['sidePressureHit', 'deepHook', 'flopWristPress', 'postingTopRoll'],
+    primaryMove: 'shoulderRoll',
+    loadout: ['shoulderRoll', 'sidePressureHit', 'flopWristPress', 'defensiveDrag'],
     weights: { pronation: 0.88, rising: 0.86, backPressure: 0.88, cupping: 1.12, sidePressure: 1.32, press: 0.94 },
     aiAggression: 0.94,
-    aiCounterSkill: 0.62,
-    bio: 'Explodes sideways on GO trying to flash-pin before you can adjust.',
+    aiCounterSkill: 0.68,
+    bio: 'Explodes sideways on GO with a ferocious Shoulder Roll to flash-pin before you adjust.',
   },
 ];
 
@@ -155,6 +155,28 @@ function pickNonRepeating(len: number, lastIdx: number): number {
   return idx;
 }
 
+export function getRankedDivision(elo: number): {
+  label: string;
+  color: string;
+  tier: 1 | 2 | 3 | 4;
+  kgMult: number;
+  aiBoost: number;
+} {
+  if (elo >= 1800) {
+    return { label: 'GRANDMASTER', color: '#f97316', tier: 4, kgMult: 1.12, aiBoost: 0.14 };
+  }
+  if (elo >= 1500) {
+    return { label: 'DIAMOND', color: '#38bdf8', tier: 3, kgMult: 1.07, aiBoost: 0.1 };
+  }
+  if (elo >= 1250) {
+    return { label: 'GOLD', color: '#ffd400', tier: 3, kgMult: 1.03, aiBoost: 0.06 };
+  }
+  if (elo >= 1080) {
+    return { label: 'SILVER', color: '#cbd5e1', tier: 2, kgMult: 0.99, aiBoost: 0.03 };
+  }
+  return { label: 'BRONZE', color: '#d97706', tier: 1, kgMult: 0.95, aiBoost: 0 };
+}
+
 function createRankedBot(
   ruleMode: 'equalized' | 'open',
   progress: PlayerProgress
@@ -167,24 +189,17 @@ function createRankedBot(
   const { tag, country } = BOT_TAGS[tagIdx];
   const arch = BOT_ARCHETYPES[archIdx];
   const avg = Object.values(progress.stats).reduce((a, b) => a + b, 0) / 6;
+  const elo = progress.rankedElo ?? 1000;
+  const division = getRankedDivision(elo);
 
-  // Division badge & difficulty variance
-  const division =
-    progress.wins >= 15 || avg >= 62
-      ? { label: 'PRO', tier: 3 as const, mult: 1.04 }
-      : progress.wins >= 8 || avg >= 46
-      ? { label: 'GOLD', tier: 2 as const, mult: 1.0 }
-      : progress.wins >= 3 || avg >= 32
-      ? { label: 'SILVER', tier: 2 as const, mult: 0.96 }
-      : { label: 'BRONZE', tier: 1 as const, mult: 0.92 };
-
-  const jitter = 0.94 + Math.random() * 0.14; // +/- 7% match-to-match variety
+  const jitter = 0.96 + Math.random() * 0.12; // challenging match-to-match variance
+  const eloFloorKg = 24 + Math.max(0, (elo - 1000) * 0.085);
   const baseKg =
     ruleMode === 'equalized'
       ? 45
-      : Math.max(20, Math.round(avg * division.mult * jitter));
+      : Math.max(eloFloorKg, Math.round(avg * division.kgMult * jitter));
 
-  const scaleStat = (w: number) => Math.max(14, Math.round(baseKg * w));
+  const scaleStat = (w: number) => Math.max(16, Math.round(baseKg * w));
   const skinTone = BOT_SKIN_TONES[Math.floor(Math.random() * BOT_SKIN_TONES.length)];
   const shirtColor = BOT_SHIRT_COLORS[Math.floor(Math.random() * BOT_SHIRT_COLORS.length)];
   const buildPool = ARCHETYPE_BUILDS[archIdx] ?? ['athletic'];
@@ -208,13 +223,13 @@ function createRankedBot(
     tier: division.tier,
     style: arch.style,
     bio: arch.bio,
-    rank: Math.max(1, 20 - progress.wins),
-    bestOf: 3,
-    rewardCash: 90 + division.tier * 45,
+    rank: Math.max(1, Math.round((2200 - elo) / 40)),
+    bestOf: division.tier >= 3 ? 5 : 3,
+    rewardCash: 120 + division.tier * 65,
     primaryMove: arch.primaryMove,
     loadout: arch.loadout,
-    aiAggression: Math.min(0.96, arch.aiAggression + (division.tier - 1) * 0.04),
-    aiCounterSkill: Math.min(0.95, arch.aiCounterSkill + (division.tier - 1) * 0.05),
+    aiAggression: Math.min(0.97, arch.aiAggression + division.aiBoost),
+    aiCounterSkill: Math.min(0.97, arch.aiCounterSkill + division.aiBoost),
     skinTone,
     shirtColor,
     appearance,
@@ -385,6 +400,8 @@ export const OnlineLobbyScreen: React.FC<OnlineLobbyScreenProps> = ({
 
   const shareUrl =
     typeof window !== 'undefined' ? window.location.origin : 'https://iron-table-3d.vercel.app';
+  const myElo = progress.rankedElo ?? 1000;
+  const myDiv = getRankedDivision(myElo);
 
   return (
     <div className="split-console">
@@ -394,10 +411,39 @@ export const OnlineLobbyScreen: React.FC<OnlineLobbyScreenProps> = ({
             <div className="pane-kicker">SERVERLESS PEER-TO-PEER WEBRTC 1V1</div>
             <div className="pane-title">ONLINE MULTIPLAYER LOBBY</div>
           </div>
-          <span className="stamp-tag green">P2P LIVE</span>
+          <span
+            className="stamp-tag"
+            style={{ background: myDiv.color, color: '#090b10', fontWeight: 900 }}
+          >
+            {myDiv.label} // {myElo} ELO
+          </span>
         </div>
 
         <div style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 18 }}>
+          {/* Ranked Division Ladder Strip */}
+          <div
+            style={{
+              padding: '12px 16px',
+              background: '#0d1018',
+              border: '1px solid var(--line-hard)',
+              borderLeft: `5px solid ${myDiv.color}`,
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              fontFamily: 'var(--font-mono)',
+            }}
+          >
+            <div>
+              <div style={{ fontSize: 11, color: '#9ca3af' }}>RANKED LADDER STANDING</div>
+              <div style={{ fontFamily: 'var(--font-display)', fontSize: 22, color: myDiv.color }}>
+                {myDiv.label} DIVISION — {myElo} ELO
+              </div>
+            </div>
+            <div style={{ textAlign: 'right', fontSize: 12, color: '#cbd5e1' }}>
+              <div>BRONZE → SILVER → GOLD → DIAMOND → GM</div>
+              <div style={{ color: '#ffd400' }}>Bots scale dynamically to your Elo &amp; KG!</div>
+            </div>
+          </div>
           {/* Stat Rule Mode */}
           <div>
             <div className="pane-kicker" style={{ marginBottom: 8 }}>

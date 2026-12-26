@@ -570,15 +570,18 @@ export const Arena3D: React.FC<Arena3DProps> = ({
       const m1 = MOVES[st.p1.activeMove].posture;
       const m2 = MOVES[st.p2.activeMove].posture;
 
+      const p1CommitBonus = (st.p1.commitActive ?? 0) > 0 ? 0.34 : 0;
+      const p2CommitBonus = (st.p2.commitActive ?? 0) > 0 ? 0.34 : 0;
+
       const s1Pron = sp1.pron.step(m1.wristPronation, dt);
       const s1Cup = sp1.cup.step(m1.wristCup, dt);
-      const s1ShOff = sp1.shOff.step(m1.shoulderOffset, dt);
+      const s1ShOff = sp1.shOff.step(m1.shoulderOffset + p1CommitBonus, dt);
       const s1EDrop = sp1.eDrop.step(m1.elbowDrop, dt);
       const s1HRise = sp1.hRise.step(m1.handRise, dt);
 
       const s2Pron = sp2.pron.step(m2.wristPronation, dt);
       const s2Cup = sp2.cup.step(m2.wristCup, dt);
-      const s2ShOff = sp2.shOff.step(m2.shoulderOffset, dt);
+      const s2ShOff = sp2.shOff.step(m2.shoulderOffset + p2CommitBonus, dt);
       const s2EDrop = sp2.eDrop.step(m2.elbowDrop, dt);
       const s2HRise = sp2.hRise.step(m2.handRise, dt);
 

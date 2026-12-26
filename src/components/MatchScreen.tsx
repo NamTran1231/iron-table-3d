@@ -7,6 +7,9 @@ import {
   createInitialMatchState,
   startNextRound,
   stepMatchPhysics,
+  triggerIntentionalSlip,
+  triggerReGripClimb,
+  triggerShoulderCommit,
   triggerSurge,
 } from '../engine/matchEngine';
 import { soundEngine } from '../engine/soundEngine';
@@ -164,6 +167,9 @@ export const MatchScreen: React.FC<MatchScreenProps> = ({
         else if (msg.action === 'move' && msg.moveId) st.p2.activeMove = msg.moveId;
         else if (msg.action === 'climb') matchRef.current = applyGripClimb(st, 'p2');
         else if (msg.action === 'surge') matchRef.current = triggerSurge(st, 'p2');
+        else if (msg.action === 'regrip') matchRef.current = triggerReGripClimb(st, 'p2');
+        else if (msg.action === 'slip') matchRef.current = triggerIntentionalSlip(st, 'p2');
+        else if (msg.action === 'commit') matchRef.current = triggerShoulderCommit(st, 'p2');
       } else if (!isHost && msg.type === 'state' && msg.state) {
         matchRef.current = msg.state;
         setHud({ ...msg.state, p1: { ...msg.state.p1 }, p2: { ...msg.state.p2 } });
@@ -284,6 +290,27 @@ export const MatchScreen: React.FC<MatchScreenProps> = ({
           soundEngine.playSurge();
         } else {
           matchRef.current = triggerSurge(st, 'p1');
+        }
+      } else if (e.code === 'KeyQ') {
+        if (isOnlineGuest) {
+          sendOnlineInput({ action: 'regrip' });
+          soundEngine.playGripClimb();
+        } else {
+          matchRef.current = triggerReGripClimb(st, 'p1');
+        }
+      } else if (e.code === 'KeyR') {
+        if (isOnlineGuest) {
+          sendOnlineInput({ action: 'slip' });
+          soundEngine.playGripClimb();
+        } else {
+          matchRef.current = triggerIntentionalSlip(st, 'p1');
+        }
+      } else if (e.code === 'ShiftLeft') {
+        if (isOnlineGuest) {
+          sendOnlineInput({ action: 'commit' });
+          soundEngine.playSurge();
+        } else {
+          matchRef.current = triggerShoulderCommit(st, 'p1');
         }
       } else if (e.key === '1' || e.key === '2' || e.key === '3' || e.key === '4') {
         const idx = Number(e.key) - 1;
@@ -697,6 +724,73 @@ export const MatchScreen: React.FC<MatchScreenProps> = ({
                 ? `SURGE // ${hud.p1.surgeCooldown.toFixed(1)}S`
                 : 'SURGE HIT [E]'}
             </button>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, marginTop: 4 }}>
+              <button
+                type="button"
+                className="btn-steel"
+                style={{ padding: '7px 6px', fontSize: 11 }}
+                disabled={
+                  hud.phase !== 'pulling' ||
+                  (hud.p1.climbCooldown ?? 0) > 0 ||
+                  hud.p1.stamina < 8
+                }
+                onClick={() => {
+                  if (isOnlineGuest) sendOnlineInput({ action: 'regrip' });
+                  else matchRef.current = triggerReGripClimb(matchRef.current, 'p1');
+                }}
+              >
+                {(hud.p1.climbCooldown ?? 0) > 0
+                  ? `CLIMB ${(hud.p1.climbCooldown ?? 0).toFixed(1)}S`
+                  : 'RE-GRIP [Q]'}
+              </button>
+
+              <button
+                type="button"
+                className="btn-steel"
+                style={{ padding: '7px 6px', fontSize: 11 }}
+                disabled={
+                  hud.phase !== 'pulling' ||
+                  hud.strapActive ||
+                  (hud.p1.slipCooldown ?? 0) > 0 ||
+                  hud.p1.stamina < 7
+                }
+                onClick={() => {
+                  if (isOnlineGuest) sendOnlineInput({ action: 'slip' });
+                  else matchRef.current = triggerIntentionalSlip(matchRef.current, 'p1');
+                }}
+              >
+                {hud.strapActive
+                  ? 'IN STRAP'
+                  : (hud.p1.slipCooldown ?? 0) > 0
+                  ? `SLIP ${(hud.p1.slipCooldown ?? 0).toFixed(1)}S`
+                  : 'SLIP [R]'}
+              </button>
+
+              <button
+                type="button"
+                className="btn-steel"
+                style={{
+                  padding: '7px 6px',
+                  fontSize: 11,
+                  borderColor: (hud.p1.commitActive ?? 0) > 0 ? '#f97316' : undefined,
+                  color: (hud.p1.commitActive ?? 0) > 0 ? '#ffd400' : undefined,
+                }}
+                disabled={
+                  hud.phase !== 'pulling' ||
+                  (hud.p1.commitCooldown ?? 0) > 0 ||
+                  hud.p1.stamina < 14
+                }
+                onClick={() => {
+                  if (isOnlineGuest) sendOnlineInput({ action: 'commit' });
+                  else matchRef.current = triggerShoulderCommit(matchRef.current, 'p1');
+                }}
+              >
+                {(hud.p1.commitCooldown ?? 0) > 0
+                  ? `COMMIT ${(hud.p1.commitCooldown ?? 0).toFixed(1)}S`
+                  : 'COMMIT [SHFT]'}
+              </button>
+            </div>
           </div>
         </div>
 

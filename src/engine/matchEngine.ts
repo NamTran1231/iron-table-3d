@@ -300,6 +300,10 @@ export function stepMatchPhysics(
     const move = MOVES[f.activeMove];
     f.surgeCooldown = Math.max(0, f.surgeCooldown - clampedDt);
     f.surgeActive = Math.max(0, f.surgeActive - clampedDt);
+    f.climbCooldown = Math.max(0, (f.climbCooldown ?? 0) - clampedDt);
+    f.slipCooldown = Math.max(0, (f.slipCooldown ?? 0) - clampedDt);
+    f.commitCooldown = Math.max(0, (f.commitCooldown ?? 0) - clampedDt);
+    f.commitActive = Math.max(0, (f.commitActive ?? 0) - clampedDt);
 
     if (f.pulling) {
       const masteryLvl = f.moveMastery?.[f.activeMove]?.level ?? 1;
@@ -309,10 +313,11 @@ export function stepMatchPhysics(
       const drainRate = 7.8 * move.staminaDrain * surgeDrain * masteryEff * buildStamMult;
       f.stamina = Math.max(0, f.stamina - drainRate * clampedDt);
 
-      // Elbow foul accumulation (especially high on King's Move or Surges while defending)
+      // Elbow foul accumulation (especially high on King's Move, Surges, or Shoulder Commit)
       const buildFoulMult = f.appearance?.build === 'stocky' ? 0.9 : 1.0;
+      const commitFoul = (f.commitActive ?? 0) > 0 ? 18 : 0;
       const foulBuild =
-        (f.surgeActive > 0 ? 14 : 3.2) *
+        ((f.surgeActive > 0 ? 14 : 3.2) + commitFoul) *
         move.foulRisk *
         buildFoulMult *
         (isDefender ? 1.45 : 0.75);
@@ -416,6 +421,9 @@ export function stepMatchPhysics(
 
     // Strap bonus
     if (next.strapActive) force *= move.strapBonus;
+
+    // Shoulder Commit micro-movement burst (+35% instant pin torque!)
+    if ((f.commitActive ?? 0) > 0) force *= 1.35;
 
     // Defensive bone-lock bonus when close to own pin pad (e.g. King's Move!)
     const losingSide =
@@ -652,10 +660,90 @@ export function applyGripClimb(
 ): MatchLiveState {
   if (state.phase !== 'setup') return state;
   const rising = side === 'p1' ? state.p1.stats.rising : state.p2.stats.rising;
-  const delta = (2.8 + rising * 0.09) * (side === 'p1' ? 1 : -1);
+  const buildMult =
+    (side === 'p1' ? state.p1 : state.p2).appearance?.build === 'tallLanky'
+      ? 1.08
+      : 1.0;
+  const delta = (2.8 + rising * 0.09) * buildMult * (side === 'p1' ? 1 : -1);
   soundEngine.playGripClimb();
   return {
     ...state,
     wristControl: Math.max(-40, Math.min(40, state.wristControl + delta)),
   };
+}
+
+/** [Q] Mid-Pull Re-Grip Climb: steals +15 Wrist Control to recover height */
+export function triggerReGripClimb(
+  state: MatchLiveState,
+  side: 'p1' | 'p2'
+): MatchLiveState {
+  if (state.phase !== 'pulling') return state;
+  const f = side === 'p1' ? state.p1 : state.p2;
+  if ((f.climbCooldown ?? 0) > 0 || f.stamina < 8) return state;
+
+  const updated: MatchLiveState = {
+    ...state,
+    p1: { ...state.p1 },
+    p2: { ...state.p2 },
+  };
+  const target = side === 'p1' ? updated.p1 : updated.p2;
+  const buildBonus = target.appearance?.build === 'tallLanky' ? 1.12 : 1.0;
+  const gain = Math.round((13 + target.stats.rising * 0.08) * buildBonus);
+  target.climbCooldown = 3.2;
+  target.stamina = Math.max(0, target.stamina - 8);
+  updated.wristControl = Math.max(
+    -100,
+    Math.min(100, updated.wristControl + gain * (side === 'p1' ? 1 : -1))
+  );
+  updated.lastEvent = `${target.name} RE-GRIP CLIMBED (+${gain} WRIST)!`;
+  soundEngine.playGripClimb();
+  return updated;
+}
+
+/** [E] Intentional Slip: deliberately opens fingers to escape a bad hook into the Strap! */
+export function triggerIntentionalSlip(
+  state: MatchLiveState,
+  side: 'p1' | 'p2'
+): MatchLiveState {
+  if (state.phase !== 'pulling' || state.strapActive) return state;
+  const f = side === 'p1' ? state.p1 : state.p2;
+  if ((f.slipCooldown ?? 0) > 0 || f.stamina < 7) return state;
+
+  const updated: MatchLiveState = {
+    ...state,
+    p1: { ...state.p1 },
+    p2: { ...state.p2 },
+  };
+  const target = side === 'p1' ? updated.p1 : updated.p2;
+  target.slipCooldown = 3.5;
+  target.stamina = Math.max(0, target.stamina - 7);
+  updated.slipMeter = Math.min(100, updated.slipMeter + 52);
+  updated.lastEvent = `${target.name} went for an INTENTIONAL SLIP!`;
+  soundEngine.playGripClimb();
+  return updated;
+}
+
+/** [SHIFT] Shoulder Commit: dives shoulder behind hand for +35% pin torque (high foul risk!) */
+export function triggerShoulderCommit(
+  state: MatchLiveState,
+  side: 'p1' | 'p2'
+): MatchLiveState {
+  if (state.phase !== 'pulling') return state;
+  const f = side === 'p1' ? state.p1 : state.p2;
+  if ((f.commitCooldown ?? 0) > 0 || f.stamina < 14) return state;
+
+  const updated: MatchLiveState = {
+    ...state,
+    p1: { ...state.p1 },
+    p2: { ...state.p2 },
+  };
+  const target = side === 'p1' ? updated.p1 : updated.p2;
+  target.commitActive = 1.1;
+  target.commitCooldown = 5.0;
+  target.stamina = Math.max(0, target.stamina - 14);
+  target.foulMeter = Math.min(95, target.foulMeter + 16);
+  updated.cameraShake = Math.max(updated.cameraShake, 0.38);
+  updated.lastEvent = `${target.name} COMMITTED THE SHOULDER (+35% PIN POWER)!`;
+  soundEngine.playSurge();
+  return updated;
 }
