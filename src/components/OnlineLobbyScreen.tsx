@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Peer, { DataConnection } from 'peerjs';
-import { FULL_ROSTER } from '../data/leagues';
 import { FighterStats, MoveId, OpponentProfile, PlayerProgress } from '../types';
 
 export interface OnlineFighterPayload {
@@ -27,36 +26,169 @@ interface OnlineLobbyScreenProps {
 }
 
 const BOT_TAGS = [
-  'KINGS_MOVE_99',
-  'PRONATOR_PRO',
-  'HOOK_MONSTER',
-  'IRON_WRIST_X',
-  'FLOP_PRESS_GOD',
-  'STRAP_DEMON',
+  { tag: 'KINGS_MOVE_99', country: 'USA' },
+  { tag: 'PRONATOR_PRO', country: 'CAN' },
+  { tag: 'HOOK_MONSTER', country: 'GEO' },
+  { tag: 'IRON_WRIST_X', country: 'SWE' },
+  { tag: 'FLOP_PRESS_GOD', country: 'RUS' },
+  { tag: 'STRAP_DEMON', country: 'KAZ' },
+  { tag: 'KNUCKLE_HIGH', country: 'UKR' },
+  { tag: 'SIDE_HIT_KO', country: 'BUL' },
+  { tag: 'TENDON_STEEL', country: 'TUR' },
+  { tag: 'DEEP_CUP_77', country: 'ITA' },
+  { tag: 'POST_TOPROLL', country: 'POL' },
+  { tag: 'UNDER_TABLE_V', country: 'BRA' },
+  { tag: 'FLASH_PIN_88', country: 'JPN' },
+  { tag: 'BACK_PRESSURE', country: 'GER' },
+  { tag: 'WRIST_CRUSHER', country: 'AUS' },
+  { tag: 'CHALK_REAPER', country: 'GBR' },
+  { tag: 'ELBOW_FOUL_0', country: 'ROU' },
+  { tag: 'LOW_HAND_ACE', country: 'FRA' },
+  { tag: 'PAD_HUNTER', country: 'NOR' },
+  { tag: 'GRIP_CLIMBER', country: 'LAT' },
+  { tag: 'SLIP_TO_STRAP', country: 'SVK' },
+  { tag: 'FOREARM_KING', country: 'MEX' },
+  { tag: 'SHOULDER_ROLL', country: 'HUN' },
+  { tag: 'DEVIL_HOOK', country: 'SRB' },
 ];
+
+interface BotArchetype {
+  style: string;
+  primaryMove: MoveId;
+  loadout: [MoveId, MoveId, MoveId, MoveId];
+  weights: FighterStats; // multipliers averaging ~1.00
+  aiAggression: number;
+  aiCounterSkill: number;
+  bio: string;
+}
+
+const BOT_ARCHETYPES: BotArchetype[] = [
+  {
+    style: 'POSTING TOP-ROLL SNIPER',
+    primaryMove: 'postingTopRoll',
+    loadout: ['postingTopRoll', 'lowHandTopRoll', 'kingsMove', 'sidePressureHit'],
+    weights: { pronation: 1.24, rising: 1.2, backPressure: 1.16, cupping: 0.78, sidePressure: 0.84, press: 0.78 },
+    aiAggression: 0.72,
+    aiCounterSkill: 0.78,
+    bio: 'Climbs high on the fingers and peels wrists open with brutal pronation.',
+  },
+  {
+    style: 'DEEP HOOK GRINDER',
+    primaryMove: 'deepHook',
+    loadout: ['deepHook', 'sidePressureHit', 'flopWristPress', 'lowHandTopRoll'],
+    weights: { pronation: 0.82, rising: 0.82, backPressure: 0.94, cupping: 1.26, sidePressure: 1.22, press: 0.94 },
+    aiAggression: 0.84,
+    aiCounterSkill: 0.68,
+    bio: 'Sets a crushing cup off the GO and drags opponents into an inside war.',
+  },
+  {
+    style: 'FLOP-WRIST PRESSER',
+    primaryMove: 'flopWristPress',
+    loadout: ['flopWristPress', 'sidePressureHit', 'deepHook', 'postingTopRoll'],
+    weights: { pronation: 0.76, rising: 0.84, backPressure: 0.82, cupping: 0.92, sidePressure: 1.26, press: 1.4 },
+    aiAggression: 0.9,
+    aiCounterSkill: 0.64,
+    bio: 'Gives up wrist on purpose to commit the shoulder and smash straight down.',
+  },
+  {
+    style: "KING'S MOVE WALL",
+    primaryMove: 'kingsMove',
+    loadout: ['kingsMove', 'postingTopRoll', 'lowHandTopRoll', 'flopWristPress'],
+    weights: { pronation: 1.28, rising: 1.12, backPressure: 1.24, cupping: 0.74, sidePressure: 0.8, press: 0.82 },
+    aiAggression: 0.48,
+    aiCounterSkill: 0.88,
+    bio: 'Drops under the table on bone lock, bleeds your stamina, then counters.',
+  },
+  {
+    style: 'LOW-HAND ASSASSIN',
+    primaryMove: 'lowHandTopRoll',
+    loadout: ['lowHandTopRoll', 'postingTopRoll', 'deepHook', 'sidePressureHit'],
+    weights: { pronation: 1.2, rising: 0.92, backPressure: 1.18, cupping: 1.04, sidePressure: 0.92, press: 0.74 },
+    aiAggression: 0.76,
+    aiCounterSkill: 0.82,
+    bio: 'Attacks the bottom fingers to kill hookers before they can cup in.',
+  },
+  {
+    style: 'SIDE-PRESSURE FLASH',
+    primaryMove: 'sidePressureHit',
+    loadout: ['sidePressureHit', 'deepHook', 'flopWristPress', 'postingTopRoll'],
+    weights: { pronation: 0.88, rising: 0.86, backPressure: 0.88, cupping: 1.12, sidePressure: 1.32, press: 0.94 },
+    aiAggression: 0.94,
+    aiCounterSkill: 0.62,
+    bio: 'Explodes sideways on GO trying to flash-pin before you can adjust.',
+  },
+];
+
+const BOT_SKIN_TONES = ['#f2c9a8', '#e0b08b', '#d19972', '#b97c54', '#8d5535', '#6b3e26'];
+const BOT_SHIRT_COLORS = ['#b91c1c', '#0f766e', '#7c2d12', '#4c1d95', '#1e3a8a', '#3f6212', '#334155', '#9f1239'];
+
+let lastBotTagIdx = -1;
+let lastBotArchetypeIdx = -1;
+
+function pickNonRepeating(len: number, lastIdx: number): number {
+  if (len <= 1) return 0;
+  let idx = Math.floor(Math.random() * len);
+  if (idx === lastIdx) idx = (idx + 1 + Math.floor(Math.random() * (len - 1))) % len;
+  return idx;
+}
 
 function createRankedBot(
   ruleMode: 'equalized' | 'open',
-  playerStats: PlayerProgress['stats']
+  progress: PlayerProgress
 ): OpponentProfile {
-  const base = FULL_ROSTER[Math.floor(Math.random() * FULL_ROSTER.length)];
-  const tag = BOT_TAGS[Math.floor(Math.random() * BOT_TAGS.length)];
-  const avg = Object.values(playerStats).reduce((a, b) => a + b, 0) / 6;
-  const targetKg =
-    ruleMode === 'equalized' ? 45 : Math.max(22, Math.round(avg * 0.98));
+  const tagIdx = pickNonRepeating(BOT_TAGS.length, lastBotTagIdx);
+  const archIdx = pickNonRepeating(BOT_ARCHETYPES.length, lastBotArchetypeIdx);
+  lastBotTagIdx = tagIdx;
+  lastBotArchetypeIdx = archIdx;
+
+  const { tag, country } = BOT_TAGS[tagIdx];
+  const arch = BOT_ARCHETYPES[archIdx];
+  const avg = Object.values(progress.stats).reduce((a, b) => a + b, 0) / 6;
+
+  // Division badge & difficulty variance
+  const division =
+    progress.wins >= 15 || avg >= 62
+      ? { label: 'PRO', tier: 3 as const, mult: 1.04 }
+      : progress.wins >= 8 || avg >= 46
+      ? { label: 'GOLD', tier: 2 as const, mult: 1.0 }
+      : progress.wins >= 3 || avg >= 32
+      ? { label: 'SILVER', tier: 2 as const, mult: 0.96 }
+      : { label: 'BRONZE', tier: 1 as const, mult: 0.92 };
+
+  const jitter = 0.94 + Math.random() * 0.14; // +/- 7% match-to-match variety
+  const baseKg =
+    ruleMode === 'equalized'
+      ? 45
+      : Math.max(20, Math.round(avg * division.mult * jitter));
+
+  const scaleStat = (w: number) => Math.max(14, Math.round(baseKg * w));
+  const skinTone = BOT_SKIN_TONES[Math.floor(Math.random() * BOT_SKIN_TONES.length)];
+  const shirtColor = BOT_SHIRT_COLORS[Math.floor(Math.random() * BOT_SHIRT_COLORS.length)];
 
   return {
-    ...base,
-    id: `online-bot-${Date.now()}`,
-    name: `${tag} [ONLINE BOT]`,
+    id: `online-bot-${Date.now()}-${archIdx}`,
+    name: `${tag} [${division.label}]`,
+    nickname: arch.style,
+    country,
+    tier: division.tier,
+    style: arch.style,
+    bio: arch.bio,
+    rank: Math.max(1, 20 - progress.wins),
     bestOf: 3,
+    rewardCash: 90 + division.tier * 45,
+    primaryMove: arch.primaryMove,
+    loadout: arch.loadout,
+    aiAggression: Math.min(0.96, arch.aiAggression + (division.tier - 1) * 0.04),
+    aiCounterSkill: Math.min(0.95, arch.aiCounterSkill + (division.tier - 1) * 0.05),
+    skinTone,
+    shirtColor,
     stats: {
-      pronation: targetKg,
-      cupping: targetKg,
-      rising: targetKg,
-      backPressure: targetKg,
-      sidePressure: targetKg,
-      press: targetKg,
+      pronation: scaleStat(arch.weights.pronation),
+      cupping: scaleStat(arch.weights.cupping),
+      rising: scaleStat(arch.weights.rising),
+      backPressure: scaleStat(arch.weights.backPressure),
+      sidePressure: scaleStat(arch.weights.sidePressure),
+      press: scaleStat(arch.weights.press),
     },
   };
 }
@@ -209,7 +341,7 @@ export const OnlineLobbyScreen: React.FC<OnlineLobbyScreenProps> = ({
       if (secs <= 0) {
         if (botTimerRef.current) window.clearInterval(botTimerRef.current);
         setSearchingBotCountdown(null);
-        onBotBackfillMatch(createRankedBot(ruleMode, progress.stats));
+        onBotBackfillMatch(createRankedBot(ruleMode, progress));
       }
     }, 1000);
   };
