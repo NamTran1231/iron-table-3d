@@ -1,0 +1,95 @@
+import { GymStation } from '../types';
+
+export const GYM_STATIONS: GymStation[] = [
+  {
+    id: 'pronation-belt',
+    stat: 'pronation',
+    name: 'Pronation Belt Lift',
+    equipment: 'Judo Belt + Loading Pin',
+    description:
+      'Loop the strap over your thumb and hold a 90° forearm angle while twisting against heavy iron.',
+    powersMoves: ['postingTopRoll', 'lowHandTopRoll', 'kingsMove'],
+    energyCost: 22,
+    tendonStrain: 10,
+    baseGainKg: 2.2,
+    drillSpeed: 1.15,
+  },
+  {
+    id: 'multispinner',
+    stat: 'cupping',
+    name: 'Multispinner Wrist Curls',
+    equipment: 'Fat-Grip Cable Handle',
+    description:
+      'Explosive forearm flexor curls to build an unbreakable Hook and protect your wrist from Top Rollers.',
+    powersMoves: ['deepHook', 'lowHandTopRoll', 'sidePressureHit'],
+    energyCost: 20,
+    tendonStrain: 9,
+    baseGainKg: 2.3,
+    drillSpeed: 1.05,
+  },
+  {
+    id: 'knuckle-riser',
+    stat: 'rising',
+    name: 'Knuckle Rising Lift',
+    equipment: 'Rising Strap + Kettlebell',
+    description:
+      'Radial deviation lift over the index knuckle so you climb higher than your opponent on "Go".',
+    powersMoves: ['postingTopRoll', 'kingsMove'],
+    energyCost: 18,
+    tendonStrain: 8,
+    baseGainKg: 2.1,
+    drillSpeed: 1.2,
+  },
+  {
+    id: 'cable-drag',
+    stat: 'backPressure',
+    name: 'Table Cable Back-Pressure',
+    equipment: 'Arm Wrestling Pulley Table',
+    description:
+      'Heavy hammer-curl & lat drag across the pad to open up aggressive opponents.',
+    powersMoves: ['postingTopRoll', 'lowHandTopRoll', 'deepHook', 'kingsMove'],
+    energyCost: 24,
+    tendonStrain: 11,
+    baseGainKg: 2.4,
+    drillSpeed: 1.0,
+  },
+  {
+    id: 'side-cable',
+    stat: 'sidePressure',
+    name: 'Cable Side-Pressure Pulls',
+    equipment: 'Side Pulley + Elbow Pad',
+    description:
+      'Internal shoulder rotation drives sideways across the table. Huge pin power, high elbow tendon load.',
+    powersMoves: ['sidePressureHit', 'deepHook', 'flopWristPress'],
+    energyCost: 26,
+    tendonStrain: 16,
+    baseGainKg: 2.6,
+    drillSpeed: 1.25,
+  },
+  {
+    id: 'jm-press',
+    stat: 'press',
+    name: 'JM Press & Board Lockout',
+    equipment: 'Barbell & Tricep Station',
+    description:
+      'Builds heavy tricep and shoulder-behind-the-hand power to crush King’s Moves with a Flop-Wrist Press.',
+    powersMoves: ['flopWristPress', 'sidePressureHit'],
+    energyCost: 22,
+    tendonStrain: 11,
+    baseGainKg: 2.4,
+    drillSpeed: 1.1,
+  },
+  {
+    id: 'tendon-rehab',
+    stat: 'recovery',
+    name: 'Sleep & Pro Tendon Rehab',
+    equipment: 'Rest Day / Contrast Ice Bath ($35)',
+    description:
+      'Free Sleep restores +55% Energy & +10% Tendons (slow healing). Spend $35 from match winnings for Pro Ice Bath (+100% Energy, +32% Tendons, zero detraining).',
+    powersMoves: [],
+    energyCost: 0,
+    tendonStrain: -10,
+    baseGainKg: 0,
+    drillSpeed: 0,
+  },
+];
