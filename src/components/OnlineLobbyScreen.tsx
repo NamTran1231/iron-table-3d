@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Peer, { DataConnection } from 'peerjs';
+import { sanitizeFighterStats } from '../utils/saveIntegrity';
 import {
   BeardStyle,
   BodyBuild,
@@ -313,13 +314,18 @@ export const OnlineLobbyScreen: React.FC<OnlineLobbyScreenProps> = ({
         const msg = raw as { type?: string; fighter?: OnlineFighterPayload };
         if (msg?.type === 'hello' && msg.fighter && !handedOffRef.current) {
           handedOffRef.current = true;
+          const safeRemote: OnlineFighterPayload = {
+            ...msg.fighter,
+            name: String(msg.fighter.name || 'CHALLENGER').slice(0, 24),
+            stats: sanitizeFighterStats(msg.fighter.stats, 45),
+          };
           onOnlineMatchReady({
             peer,
             conn,
             isHost: true,
             roomCode: code,
             ruleMode,
-            remoteFighter: msg.fighter,
+            remoteFighter: safeRemote,
           });
         }
       });
@@ -360,13 +366,18 @@ export const OnlineLobbyScreen: React.FC<OnlineLobbyScreenProps> = ({
         };
         if (msg?.type === 'hello' && msg.fighter && !handedOffRef.current) {
           handedOffRef.current = true;
+          const safeRemote: OnlineFighterPayload = {
+            ...msg.fighter,
+            name: String(msg.fighter.name || 'HOST').slice(0, 24),
+            stats: sanitizeFighterStats(msg.fighter.stats, 45),
+          };
           onOnlineMatchReady({
             peer,
             conn,
             isHost: false,
             roomCode: displayCode,
             ruleMode: msg.ruleMode ?? 'equalized',
-            remoteFighter: msg.fighter,
+            remoteFighter: safeRemote,
           });
         }
       });

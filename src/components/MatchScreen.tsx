@@ -13,6 +13,7 @@ import {
   triggerSurge,
 } from '../engine/matchEngine';
 import { soundEngine } from '../engine/soundEngine';
+import { sanitizeFighterStats } from '../utils/saveIntegrity';
 import {
   MatchLiveState,
   MatchMode,
@@ -103,7 +104,9 @@ export const MatchScreen: React.FC<MatchScreenProps> = ({
         ? opponent.bestOf
         : 3,
     p1Name: mode === 'versus' ? 'PLAYER 01' : progress.fighter.name,
-    p1Stats: isOnlineEqualized ? { ...EQUALIZED_ONLINE_STATS } : progress.stats,
+    p1Stats: isOnlineEqualized
+      ? { ...EQUALIZED_ONLINE_STATS }
+      : sanitizeFighterStats(progress.stats),
     p1Loadout: progress.loadout,
     p1TendonHealth: mode === 'versus' || mode === 'online' ? 100 : progress.tendonHealth,
     p1MoveMastery: progress.moveMastery,
@@ -117,7 +120,7 @@ export const MatchScreen: React.FC<MatchScreenProps> = ({
       mode === 'online' && onlineSession
         ? isOnlineEqualized
           ? { ...EQUALIZED_ONLINE_STATS }
-          : onlineSession.remoteFighter.stats
+          : sanitizeFighterStats(onlineSession.remoteFighter.stats, 45)
         : undefined,
     p2Loadout:
       mode === 'online' && onlineSession
@@ -151,6 +154,8 @@ export const MatchScreen: React.FC<MatchScreenProps> = ({
     if (mode !== 'online' || !onlineSession) return;
     const { conn, isHost } = onlineSession;
 
+    let lastRemoteClimbMs = 0;
+
     const onData = (raw: unknown) => {
       const msg = raw as {
         type?: string;
@@ -163,10 +168,17 @@ export const MatchScreen: React.FC<MatchScreenProps> = ({
 
       if (isHost && msg.type === 'input') {
         const st = matchRef.current;
+        const nowMs = performance.now();
         if (msg.action === 'pull') st.p2.pulling = !!msg.value;
-        else if (msg.action === 'move' && msg.moveId) st.p2.activeMove = msg.moveId;
-        else if (msg.action === 'climb') matchRef.current = applyGripClimb(st, 'p2');
-        else if (msg.action === 'surge') matchRef.current = triggerSurge(st, 'p2');
+        else if (msg.action === 'move' && msg.moveId && MOVES[msg.moveId]) {
+          st.p2.activeMove = msg.moveId;
+        } else if (msg.action === 'climb') {
+          // Anti-macro rate limit: max ~11 climbs/sec
+          if (nowMs - lastRemoteClimbMs >= 90) {
+            lastRemoteClimbMs = nowMs;
+            matchRef.current = applyGripClimb(st, 'p2');
+          }
+        } else if (msg.action === 'surge') matchRef.current = triggerSurge(st, 'p2');
         else if (msg.action === 'regrip') matchRef.current = triggerReGripClimb(st, 'p2');
         else if (msg.action === 'slip') matchRef.current = triggerIntentionalSlip(st, 'p2');
         else if (msg.action === 'commit') matchRef.current = triggerShoulderCommit(st, 'p2');

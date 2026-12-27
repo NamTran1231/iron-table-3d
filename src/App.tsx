@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Volume2, VolumeX } from 'lucide-react';
 import { FULL_ROSTER, LEAGUE_TIERS } from './data/leagues';
 import { soundEngine } from './engine/soundEngine';
+import { decodeSignedSave, encodeSignedSave } from './utils/saveIntegrity';
 import { CareerScreen } from './components/CareerScreen';
 import { FightCampScreen } from './components/FightCampScreen';
 import { FighterCreatorScreen } from './components/FighterCreatorScreen';
@@ -122,15 +123,19 @@ export default function App() {
   const [progress, setProgress] = useState<PlayerProgress>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
+      const { progress: decoded, tampered } = decodeSignedSave(saved);
+      if (tampered) {
+        console.warn('[IRON TABLE] Tampered save detected — reset to default profile.');
+        return DEFAULT_PROGRESS;
+      }
+      if (decoded) {
         return {
           ...DEFAULT_PROGRESS,
-          ...parsed,
-          fighter: { ...DEFAULT_PROGRESS.fighter, ...(parsed.fighter ?? {}) },
+          ...decoded,
+          fighter: { ...DEFAULT_PROGRESS.fighter, ...(decoded.fighter ?? {}) },
           moveMastery: {
             ...DEFAULT_MASTERY,
-            ...(parsed.moveMastery ?? {}),
+            ...(decoded.moveMastery ?? {}),
           },
         };
       }
@@ -155,7 +160,7 @@ export default function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
+      localStorage.setItem(STORAGE_KEY, encodeSignedSave(progress));
     } catch {
       // ignore
     }
